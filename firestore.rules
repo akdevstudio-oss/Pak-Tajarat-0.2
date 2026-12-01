@@ -1,0 +1,418 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 1. Global Default-Deny Catch-All Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable, hardened global helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true || 
+        request.auth.token.firebase.sign_in_provider == 'google.com'
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "admin@paktajarat.pk" || 
+        request.auth.token.email == "akdevstudiosolutions@gmail.com" || 
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "Admin")
+      );
+    }
+
+    function userMatchesEmail(email) {
+      return isSignedIn() && (
+        request.auth.token.email == email || 
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.email == email)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 2. Entity Validation Functions
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'email', 'fullName', 'role']) &&
+             data.keys().size() >= 4 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.fullName is string && data.fullName.size() <= 200 &&
+             data.role is string && (data.role == 'User' || data.role == 'Admin') &&
+             (data.get('emailVerified', null) == null || data.emailVerified is bool);
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'name', 'price', 'image', 'category', 'stock']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 200 &&
+             data.price is number && data.price >= 0 &&
+             data.image is string && data.image.size() <= 1500000 &&
+             data.category is string && data.category.size() <= 100 &&
+             data.stock is number && data.stock >= 0 &&
+             (data.get('images', null) == null || data.images is list) &&
+             (data.get('videoUrl', null) == null || (data.videoUrl is string && data.videoUrl.size() <= 1500000)) &&
+             (data.get('affiliateEnabled', null) == null || data.affiliateEnabled is bool) &&
+             (data.get('commissionType', null) == null || data.commissionType is string) &&
+             (data.get('commissionValue', null) == null || data.commissionValue is number) &&
+             (data.get('minOrderQty', null) == null || data.minOrderQty is number) &&
+             (data.get('maxCommissionLimit', null) == null || data.maxCommissionLimit is number) &&
+             (data.get('affiliateVisibility', null) == null || data.affiliateVisibility is bool);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'userId', 'items', 'subtotal', 'shipping', 'discount', 'total', 'status', 'paymentMethod', 'shippingAddress', 'date']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.items is list && data.items.size() > 0 &&
+             data.subtotal is number && data.subtotal >= 0 &&
+             data.shipping is number && data.shipping >= 0 &&
+             data.discount is number && data.discount >= 0 &&
+             data.total is number && data.total >= 0 &&
+             data.status is string && (data.status == 'Pending' || data.status == 'Processing' || data.status == 'Shipped' || data.status == 'Delivered' || data.status == 'Cancelled') &&
+             data.paymentMethod is string &&
+             data.shippingAddress is map &&
+             data.date is string &&
+             (data.get('affiliateId', null) == null || data.affiliateId is string) &&
+             (data.get('referralCommissionEarned', null) == null || data.referralCommissionEarned is number);
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['id', 'productId', 'userName', 'userEmail', 'rating', 'comment', 'date']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.productId is string && data.productId.size() <= 128 &&
+             data.userName is string && data.userName.size() <= 200 &&
+             data.userEmail is string && data.userEmail.size() <= 200 &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() <= 2000 &&
+             data.date is string;
+    }
+
+    // AFFILIATE SYSTEM ENTITY
+    function isValidAffiliate(data) {
+      return data.keys().hasAll(['id', 'userId', 'referralCode', 'totalClicks', 'totalReferrals', 'totalEarnings', 'pendingCommission', 'paidCommission', 'status']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.referralCode is string && data.referralCode.size() <= 50 &&
+             data.totalClicks is number && data.totalClicks >= 0 &&
+             data.totalReferrals is number && data.totalReferrals >= 0 &&
+             data.totalEarnings is number && data.totalEarnings >= 0 &&
+             data.pendingCommission is number && data.pendingCommission >= 0 &&
+             data.paidCommission is number && data.paidCommission >= 0 &&
+             data.status is string && (data.status == 'active' || data.status == 'inactive' || data.status == 'pending_approval' || data.status == 'rejected') &&
+             (data.get('paymentMethod', null) == null || data.paymentMethod is string) &&
+             (data.get('paymentDetails', null) == null || data.paymentDetails is string) &&
+             (data.get('rejectionReason', null) == null || data.rejectionReason is string) &&
+             (data.get('isTopSeller', null) == null || data.isTopSeller is bool) &&
+             (data.get('createdAt', null) == null || data.createdAt is string) &&
+             (data.get('activated', null) == null || data.activated is bool);
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['id', 'affiliateId', 'status', 'date', 'type']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.affiliateId is string && data.affiliateId.size() <= 128 &&
+             data.status is string &&
+             data.date is string &&
+             data.type is string && (data.type == 'click' || data.type == 'conversion') &&
+             (data.get('referredUserId', null) == null || data.referredUserId is string) &&
+             (data.get('orderId', null) == null || data.orderId is string) &&
+             (data.get('purchaseAmount', null) == null || data.purchaseAmount is number) &&
+             (data.get('commissionAmount', null) == null || data.commissionAmount is number) &&
+             (data.get('deliveryDate', null) == null || data.deliveryDate is string);
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['id', 'affiliateId', 'amount', 'paymentMethod', 'paymentDetails', 'status', 'date']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.affiliateId is string && data.affiliateId.size() <= 128 &&
+             data.amount is number && data.amount > 0 &&
+             data.paymentMethod is string &&
+             data.paymentDetails is string &&
+             data.status is string && (data.status == 'pending' || data.status == 'approved' || data.status == 'rejected') &&
+             data.date is string;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['code', 'discountType', 'discountValue']) &&
+             data.code is string && data.code.size() <= 100 &&
+             data.discountType is string && (data.discountType == 'percentage' || data.discountType == 'fixed') &&
+             data.discountValue is number && data.discountValue >= 0 &&
+             (data.get('minSpend', null) == null || data.minSpend is number) &&
+             (data.get('isReward', null) == null || data.isReward is bool) &&
+             (data.get('assignedTo', null) == null || data.assignedTo is string) &&
+             (data.get('eligibility', null) == null || data.eligibility is string);
+    }
+
+    function isValidAffiliateApplication(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 100 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.mobileNumber is string && data.mobileNumber.size() <= 50 &&
+             data.country is string && data.country.size() <= 100 &&
+             data.promotionMethods is list && data.promotionMethods.size() > 0 &&
+             data.reasonForJoining is string && data.reasonForJoining.size() >= 30 && data.reasonForJoining.size() <= 5000 &&
+             data.estimatedMonthlySales is string && data.estimatedMonthlySales.size() <= 50 &&
+             data.acceptedTerms is bool && data.acceptedTerms == true &&
+             data.status is string && (data.status == 'Pending' || data.status == 'Approved' || data.status == 'Rejected') &&
+             (data.get('previousAffiliateExperience', null) == null || data.previousAffiliateExperience is bool) &&
+             (data.get('previousAffiliatePrograms', null) == null || data.previousAffiliatePrograms is string) &&
+             (data.get('otherPromotionMethod', null) == null || data.otherPromotionMethod is string) &&
+             (data.get('affiliateActivated', null) == null || data.affiliateActivated is bool) &&
+             (data.get('emailVerified', null) == null || data.emailVerified is bool) &&
+             (data.get('adminNotes', null) == null || data.adminNotes is string) &&
+             (data.get('submittedAt', null) == null || data.submittedAt is string || data.submittedAt is timestamp);
+    }
+
+    function isValidTrafficSession(data) {
+      return data.keys().hasAll(['id', 'path', 'timestamp', 'deviceType', 'sessionId']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.path is string && data.path.size() <= 1000 &&
+             data.timestamp is string &&
+             data.deviceType is string && (data.deviceType == 'mobile' || data.deviceType == 'desktop' || data.deviceType == 'tablet') &&
+             data.sessionId is string && data.sessionId.size() <= 128 &&
+             (data.get('uid', null) == null || (data.uid is string && data.uid.size() <= 128)) &&
+             (data.get('browser', null) == null || (data.browser is string && data.browser.size() <= 128)) &&
+             (data.get('os', null) == null || (data.os is string && data.os.size() <= 128)) &&
+             (data.get('city', null) == null || (data.city is string && data.city.size() <= 128)) &&
+             (data.get('country', null) == null || (data.country is string && data.country.size() <= 128)) &&
+             (data.get('language', null) == null || (data.language is string && data.language.size() <= 128)) &&
+             (data.get('referrer', null) == null || (data.referrer is string && data.referrer.size() <= 1000));
+    }
+
+    // 3. Document Path Rules Matching Schema Collections
+
+    // TEST CONNECTION COLLECTION
+    match /test/{docId} {
+      allow read, write: if true;
+    }
+
+    // WORKER ACCOUNTS COLLECTION
+    match /worker_accounts/{workerId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // AFFILIATE APPLICATIONS COLLECTION
+    match /affiliateApplications/{applicationId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // USERS COLLECTION
+    match /users/{userId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // PRODUCTS COLLECTION
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // ORDERS COLLECTION
+    match /orders/{orderId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // REVIEWS COLLECTION
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // AFFILIATES COLLECTION
+    match /affiliates/{affiliateId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // REFERRALS COLLECTION
+    match /referrals/{referralId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // WITHDRAWALS COLLECTION
+    match /withdrawals/{withdrawalId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // SYSTEM CONFIG
+    match /config/{configId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // COUPONS COLLECTION
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // AFFILIATE PRODUCTS COLLECTION
+    match /affiliateProducts/{productId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // AFFILIATE COMMISSIONS COLLECTION
+    match /affiliateCommissions/{commissionId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // AFFILIATE ORDERS COLLECTION
+    match /affiliateOrders/{orderId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // AFFILIATE WITHDRAWALS COLLECTION
+    match /affiliateWithdrawals/{withdrawalId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // AFFILIATE CLICKS COLLECTION
+    match /affiliateClicks/{clickId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // AFFILIATE STATISTICS COLLECTION
+    match /affiliateStatistics/{affiliateId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // ENTERPRISE AFFILIATE MODULE COLLECTIONS
+    match /affiliateLinks/{linkId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliatePayments/{paymentId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateCoupons/{couponId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateAssets/{assetId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateNotifications/{notifId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateReports/{reportId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateSettings/{settingId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateLogs/{logId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /affiliateFraud/{fraudId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    function isValidBlog(data) {
+      return data.keys().hasAll(['id', 'title', 'slug', 'excerpt', 'content', 'coverImage', 'category', 'author', 'date', 'readTime', 'tags', 'metaTitle', 'metaDescription', 'metaKeywords', 'isPublished', 'language']) &&
+             data.id is string &&
+             data.title is string &&
+             data.slug is string &&
+             data.excerpt is string &&
+             data.content is string &&
+             data.coverImage is string &&
+             data.category is string &&
+             data.author is string &&
+             data.date is string &&
+             data.readTime is string &&
+             data.tags is list &&
+             data.metaTitle is string &&
+             data.metaDescription is string &&
+             data.metaKeywords is string &&
+             data.isPublished is bool &&
+             data.language is string;
+    }
+
+    function isValidMediaItem(data) {
+      return data.keys().hasAll(['id', 'name', 'url', 'size', 'type', 'folder', 'uploadedAt']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 200 &&
+             data.url is string && data.url.size() <= 1500000 &&
+             data.size is number && data.size >= 0 &&
+             data.type is string && data.type.size() <= 100 &&
+             data.folder is string && data.folder.size() <= 100 &&
+             data.uploadedAt is string &&
+             (data.get('altText', null) == null || (data.altText is string && data.altText.size() <= 500)) &&
+             (data.get('tags', null) == null || data.tags is list);
+    }
+
+    // TRAFFIC SESSIONS COLLECTION
+    match /trafficSessions/{sessionId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // LIVE VISITORS COLLECTION
+    match /liveVisitors/{visitorId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // LIVE EVENTS & CLICKS COLLECTION
+    match /liveEvents/{eventId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // BLOGS COLLECTION
+    match /blogs/{blogId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // MEDIA LIBRARY COLLECTION
+    match /mediaLibrary/{mediaId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+  }
+}
