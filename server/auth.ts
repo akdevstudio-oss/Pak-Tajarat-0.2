@@ -1,10 +1,19 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 
+const configuredSessionSecret =
+  process.env.PAK_TAJARAT_SESSION_SECRET?.trim() || process.env.JWT_SECRET?.trim();
+
+// A MongoDB URI is itself a high-entropy server-side secret. Deriving a stable
+// fallback from it prevents serverless instances from generating incompatible
+// session signatures when a dedicated session secret has not yet been added.
 const SESSION_SECRET =
-  process.env.PAK_TAJARAT_SESSION_SECRET?.trim() ||
-  process.env.JWT_SECRET?.trim() ||
-  crypto.randomBytes(32).toString('hex');
+  configuredSessionSecret ||
+  (process.env.MONGODB_URI?.trim()
+    ? crypto.createHmac('sha256', process.env.MONGODB_URI.trim())
+        .update('pak-tajarat-0.2:session-signing-key')
+        .digest('hex')
+    : crypto.randomBytes(32).toString('hex'));
 export const SESSION_COOKIE_NAME = 'pt_session';
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -62,22 +71,20 @@ export function verifySessionToken(token: string): SessionPayload | null {
 export function setSessionCookie(res: Response, token: string) {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
     maxAge: TOKEN_TTL_MS,
     path: '/',
-  } as any);
+  });
 }
 
 export function clearSessionCookie(res: Response) {
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
     path: '/',
-  } as any);
+  });
 }
 
 export interface AuthenticatedRequest extends Request {
