@@ -105,9 +105,15 @@ const memory = {
 };
 
 export async function initializeStore(): Promise<void> {
-  // Optional ADMIN_PASSCODE auto-seed only if explicitly provided in environment
-  const adminPass = process.env.ADMIN_PASSCODE?.trim();
-  const adminEmail = (process.env.ADMIN_EMAIL?.trim() || 'admin@paktajarat.pk').toLowerCase();
+  // Optional admin auto-seed from environment (supports Vercel PAK_TAJARAT_ADMIN_* & ADMIN_*)
+  const adminPass =
+    process.env.PAK_TAJARAT_ADMIN_PASSWORD?.trim() ||
+    process.env.ADMIN_PASSCODE?.trim();
+  const adminEmail = (
+    process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
+    process.env.ADMIN_EMAIL?.trim() ||
+    'admin@paktajarat.pk'
+  ).toLowerCase();
 
   if (!isMongoConnected()) {
     if (adminPass && !memory.users.some((u) => u.role === 'Super Admin' || u.role === 'Admin')) {
@@ -186,15 +192,24 @@ export async function initializeStore(): Promise<void> {
     if (adminPass) {
       const existingAdmin = await UserModel.findOne({ role: { $in: ['Super Admin', 'Admin'] } }).lean();
       if (!existingAdmin) {
-        await UserModel.create({
-          fullName: 'Pak-Tajarat Super Admin',
-          email: adminEmail,
-          phone: '0326-1604808',
-          passwordHash: hashPassword(adminPass),
-          role: 'Super Admin',
-          permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
-          isActive: true,
-        });
+        const existingByEmail = await UserModel.findOne({ email: adminEmail });
+        if (existingByEmail) {
+          existingByEmail.role = 'Super Admin';
+          existingByEmail.permissions = ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'];
+          existingByEmail.passwordHash = hashPassword(adminPass);
+          existingByEmail.isActive = true;
+          await existingByEmail.save();
+        } else {
+          await UserModel.create({
+            fullName: 'Pak-Tajarat Super Admin',
+            email: adminEmail,
+            phone: '0326-1604808',
+            passwordHash: hashPassword(adminPass),
+            role: 'Super Admin',
+            permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
+            isActive: true,
+          });
+        }
       }
     }
   } catch (err) {

@@ -15,7 +15,7 @@ import {
   verifyPassword,
 } from './auth';
 import { ORDER_STATUSES, store } from './store';
-import { createR2PresignedUpload, deleteObjectFromR2, getR2Status, uploadBufferToR2 } from './r2';
+import { createR2PresignedUpload, deleteObjectFromR2, getObjectFromR2, getR2Status, uploadBufferToR2 } from './r2';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -174,7 +174,9 @@ export function createApiRouter() {
     const hasAdmin = await store.hasAnyAdmin();
     res.json({
       hasAdmin,
-      passcodeConfigured: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      passcodeConfigured: Boolean(
+        process.env.PAK_TAJARAT_ADMIN_PASSWORD?.trim() || process.env.ADMIN_PASSCODE?.trim()
+      ),
     });
   });
 
@@ -861,6 +863,24 @@ export function createApiRouter() {
       res.json({ supported: true, ...presigned });
     } catch (err: any) {
       res.status(400).json({ error: err?.message || 'Could not generate presigned URL.' });
+    }
+  });
+
+  router.get('/media/object/*', async (req, res) => {
+    try {
+      const rawKey = decodeURIComponent((req.params as Record<string, string>)[0] || '');
+      if (!rawKey || rawKey.includes('..')) {
+        return res.status(400).json({ error: 'Invalid object key.' });
+      }
+      const obj = await getObjectFromR2(rawKey);
+      if (!obj) {
+        return res.status(404).json({ error: 'Media asset not found.' });
+      }
+      res.setHeader('Content-Type', obj.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.send(obj.body);
+    } catch {
+      res.status(404).json({ error: 'Media asset not found.' });
     }
   });
 

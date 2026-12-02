@@ -2,8 +2,20 @@
   "version": 2,
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/"
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/|uploads/|assets/|favicon|apple-touch-icon|android-chrome|site\\.webmanifest).*)",
+      "destination": "/index.html"
     }
   ],
   "headers": [
@@ -31,4 +43,3 @@
     }
   ]
 }
-

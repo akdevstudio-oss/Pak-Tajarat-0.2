@@ -4,6 +4,12 @@ let mongoConnected = false;
 let lastMongoError: string | null = null;
 
 export async function connectMongoDB(): Promise<boolean> {
+  if (mongoose.connection.readyState === 1) {
+    mongoConnected = true;
+    lastMongoError = null;
+    return true;
+  }
+
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
     mongoConnected = false;
@@ -12,14 +18,17 @@ export async function connectMongoDB(): Promise<boolean> {
     return false;
   }
 
+  const dbName = process.env.MONGODB_DB_NAME?.trim() || undefined;
+
   try {
     mongoose.set('strictQuery', true);
     await mongoose.connect(uri, {
+      ...(dbName ? { dbName } : {}),
       serverSelectionTimeoutMS: 5000,
     });
     mongoConnected = true;
     lastMongoError = null;
-    console.log('[DB] Connected to MongoDB via Mongoose.');
+    console.log(`[DB] Connected to MongoDB via Mongoose${dbName ? ` (db: ${dbName})` : ''}.`);
     return true;
   } catch (err: any) {
     mongoConnected = false;
@@ -38,6 +47,7 @@ export function getDbStatus() {
     provider: isMongoConnected() ? 'mongodb' : 'in-memory-fallback',
     connected: isMongoConnected(),
     configured: Boolean(process.env.MONGODB_URI?.trim()),
+    dbName: process.env.MONGODB_DB_NAME?.trim() || null,
     message: isMongoConnected()
       ? 'MongoDB connected'
       : lastMongoError || 'Using in-memory fallback store',

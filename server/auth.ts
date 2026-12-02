@@ -1,7 +1,10 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 
-const SESSION_SECRET = process.env.JWT_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET =
+  process.env.PAK_TAJARAT_SESSION_SECRET?.trim() ||
+  process.env.JWT_SECRET?.trim() ||
+  crypto.randomBytes(32).toString('hex');
 export const SESSION_COOKIE_NAME = 'pt_session';
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 

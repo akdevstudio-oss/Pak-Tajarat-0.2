@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'fs';
 import path from 'path';
@@ -15,9 +15,16 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 
+function resolveR2Endpoint(): string | undefined {
+  const explicit = process.env.R2_ENDPOINT?.trim();
+  if (explicit) return explicit.replace(/\/$/, '');
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  return accountId ? `https://${accountId}.r2.cloudflarestorage.com` : undefined;
+}
+
 export function isR2Configured(): boolean {
   return Boolean(
-    process.env.R2_ACCOUNT_ID?.trim() &&
+    resolveR2Endpoint() &&
       process.env.R2_ACCESS_KEY_ID?.trim() &&
       process.env.R2_SECRET_ACCESS_KEY?.trim() &&
       process.env.R2_BUCKET_NAME?.trim()
@@ -33,10 +40,13 @@ export function getR2Status() {
 }
 
 function getR2Client(): S3Client {
-  const accountId = process.env.R2_ACCOUNT_ID!.trim();
+  const endpoint = resolveR2Endpoint();
+  if (!endpoint) {
+    throw new Error('R2 endpoint or account ID is not configured.');
+  }
   return new S3Client({
     region: 'auto',
-    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    endpoint,
     credentials: {
       accessKeyId: process.env.R2_ACCESS_KEY_ID!.trim(),
       secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!.trim(),
@@ -161,4 +171,50 @@ export async function deleteObjectFromR2(objectKey: string): Promise<void> {
   if (resolved.startsWith(baseDir + path.sep) && fs.existsSync(resolved)) {
     fs.unlinkSync(resolved);
   }
+}
+
+export async function getObjectFromR2(
+  objectKey: string
+): Promise<{ body: Buffer; contentType: string } | null> {
+  if (!objectKey || objectKey.includes('..')) return null;
+
+  if (isR2Configured()) {
+    const client = getR2Client();
+    const bucket = process.env.R2_BUCKET_NAME!.trim();
+    try {
+      const response = await client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: objectKey,
+        })
+      );
+      if (!response.Body) return null;
+      const bytes = await response.Body.transformToByteArray();
+      return {
+        body: Buffer.from(bytes),
+        contentType: response.ContentType || 'application/octet-stream',
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const baseDir = path.resolve(process.cwd(), 'public', 'uploads');
+  const resolved = path.resolve(baseDir, objectKey);
+  if (resolved.startsWith(baseDir + path.sep) && fs.existsSync(resolved)) {
+    const ext = path.extname(resolved).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.svg': 'image/svg+xml',
+    };
+    return {
+      body: fs.readFileSync(resolved),
+      contentType: mimeMap[ext] || 'application/octet-stream',
+    };
+  }
+  return null;
 }
