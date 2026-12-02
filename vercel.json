@@ -41,5 +41,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "dist/api.mjs"
+    }
+  }
 }
