@@ -190,26 +190,25 @@ export async function initializeStore(): Promise<void> {
       await OrderModel.insertMany(SEED_SAMPLE_ORDERS.map(({ id: _id, ...rest }) => rest));
     }
     if (adminPass) {
-      const existingAdmin = await UserModel.findOne({ role: { $in: ['Super Admin', 'Admin'] } }).lean();
-      if (!existingAdmin) {
-        const existingByEmail = await UserModel.findOne({ email: adminEmail });
-        if (existingByEmail) {
-          existingByEmail.role = 'Super Admin';
-          existingByEmail.permissions = ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'];
-          existingByEmail.passwordHash = hashPassword(adminPass);
-          existingByEmail.isActive = true;
-          await existingByEmail.save();
-        } else {
-          await UserModel.create({
-            fullName: 'Pak-Tajarat Super Admin',
-            email: adminEmail,
-            phone: '0326-1604808',
-            passwordHash: hashPassword(adminPass),
-            role: 'Super Admin',
-            permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
-            isActive: true,
-          });
-        }
+      const resetRequested = process.env.PAK_TAJARAT_ADMIN_FORCE_RESET?.trim().toLowerCase() === 'true';
+      const existingByEmail = await UserModel.findOne({ email: adminEmail });
+      if (existingByEmail && (resetRequested || !(await UserModel.exists({ role: { $in: ['Super Admin', 'Admin'] } })))) {
+        existingByEmail.fullName = existingByEmail.fullName || 'Pak-Tajarat Super Admin';
+        existingByEmail.role = 'Super Admin';
+        existingByEmail.permissions = ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'];
+        existingByEmail.passwordHash = hashPassword(adminPass);
+        existingByEmail.isActive = true;
+        await existingByEmail.save();
+      } else if (!existingByEmail && (resetRequested || !(await UserModel.exists({ role: { $in: ['Super Admin', 'Admin'] } })))) {
+        await UserModel.create({
+          fullName: 'Pak-Tajarat Super Admin',
+          email: adminEmail,
+          phone: '0326-1604808',
+          passwordHash: hashPassword(adminPass),
+          role: 'Super Admin',
+          permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
+          isActive: true,
+        });
       }
     }
   } catch (err) {
