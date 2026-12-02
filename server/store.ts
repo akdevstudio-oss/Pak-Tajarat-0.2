@@ -112,7 +112,7 @@ export async function initializeStore(): Promise<void> {
   const adminEmail = (
     process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
     process.env.ADMIN_EMAIL?.trim() ||
-    'admin@paktajarat.pk'
+    'akdevstudiosolutions@gmail.com'
   ).toLowerCase();
 
   if (!isMongoConnected()) {
