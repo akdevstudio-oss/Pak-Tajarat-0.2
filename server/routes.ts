@@ -171,9 +171,24 @@ export function createApiRouter() {
   });
 
   router.get('/auth/admin-status', async (_req, res) => {
-    const hasAdmin = await store.hasAnyAdmin();
+    const db = getDbStatus();
+    const hasAdmin = db.connected ? await store.hasAnyAdmin() : false;
+    const adminEmail = (
+      process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
+      process.env.ADMIN_EMAIL?.trim() ||
+      'akdevstudiosolutions@gmail.com'
+    ).toLowerCase();
     res.json({
       hasAdmin,
+      dbConnected: db.connected,
+      dbProvider: db.provider,
+      dbMessage: db.message,
+      adminEmail,
+      sessionReady: Boolean(
+        process.env.PAK_TAJARAT_SESSION_SECRET?.trim() ||
+        process.env.JWT_SECRET?.trim() ||
+        process.env.MONGODB_URI?.trim()
+      ),
       passcodeConfigured: Boolean(
         process.env.PAK_TAJARAT_ADMIN_PASSWORD?.trim() || process.env.ADMIN_PASSCODE?.trim()
       ),
@@ -188,6 +203,9 @@ export function createApiRouter() {
 
   router.post('/auth/claim-admin', rateLimitAuth(10), async (req, res) => {
     try {
+      if (process.env.NODE_ENV === 'production' && !getDbStatus().connected) {
+        return res.status(503).json({ error: 'Admin setup is temporarily unavailable because the production database is not connected.' });
+      }
       const hasAdmin = await store.hasAnyAdmin();
       if (hasAdmin) {
         return res.status(403).json({ error: 'Super Admin already configured. Please sign in.' });
@@ -195,6 +213,14 @@ export function createApiRouter() {
       const parsed = claimAdminSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid admin details.' });
+      }
+      const allowedAdminEmail = (
+        process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
+        process.env.ADMIN_EMAIL?.trim() ||
+        'akdevstudiosolutions@gmail.com'
+      ).toLowerCase();
+      if (parsed.data.email.toLowerCase() !== allowedAdminEmail) {
+        return res.status(403).json({ error: 'Use the configured owner email to create the first Super Admin account.' });
       }
       const existing = await store.findUserByEmail(parsed.data.email);
       let adminUser: any;
@@ -239,6 +265,9 @@ export function createApiRouter() {
 
   router.post('/auth/admin-login', rateLimitAuth(12), async (req, res) => {
     try {
+      if (process.env.NODE_ENV === 'production' && !getDbStatus().connected) {
+        return res.status(503).json({ error: 'Admin login is temporarily unavailable because the production database is not connected.' });
+      }
       const parsed = loginSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: 'Valid admin email and password are required.' });
