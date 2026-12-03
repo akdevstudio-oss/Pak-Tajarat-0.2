@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, FileText, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, FileText, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 type PolicySection = { title: string; body: string[] };
