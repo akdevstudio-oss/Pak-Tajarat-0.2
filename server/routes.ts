@@ -746,7 +746,10 @@ export function createApiRouter() {
         entityId: product.id,
         details: product.name,
       });
-      res.status(201).json({ product });
+      const responseProduct = req.sessionUser!.role === 'Staff'
+        ? (({ costPrice: _costPrice, ...safeProduct }: any) => safeProduct)(product)
+        : product;
+      res.status(201).json({ product: responseProduct });
     } catch (err: any) {
       res.status(400).json({ error: err?.message || 'Failed to save product.' });
     }
@@ -758,7 +761,10 @@ export function createApiRouter() {
     if (Number.isNaN(stock) || stock < 0) return res.status(400).json({ error: 'Invalid stock count.' });
     const product = await store.adjustProductStock(req.params.id, stock, reason, req.sessionUser!.email);
     if (!product) return res.status(404).json({ error: 'Product not found.' });
-    res.json({ product });
+    const responseProduct = req.sessionUser!.role === 'Staff'
+      ? (({ costPrice: _costPrice, ...safeProduct }: any) => safeProduct)(product)
+      : product;
+    res.json({ product: responseProduct });
   });
 
   router.delete('/admin/products/:id', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
