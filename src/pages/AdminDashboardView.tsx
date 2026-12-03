@@ -82,7 +82,7 @@ export const AdminDashboardView: React.FC = () => {
       {/* Sidebar */}
       <aside className="w-full lg:w-64 bg-slate-950 text-slate-300 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col shrink-0">
         <div className="h-16 px-5 border-b border-slate-800 flex items-center justify-between">
-          <Logo storeName={siteSettings.storeName} darkText />
+          <Logo logoType={siteSettings.logoType} logoImageUrl={siteSettings.logoImageUrl} storeName={siteSettings.storeName} darkText />
           <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#0F9D58]/20 text-[#7ED321]">
             Admin
           </span>
