@@ -172,13 +172,6 @@ export const Footer: React.FC = () => {
             >
               Help Center
             </button>
-            <button
-              type="button"
-              onClick={() => setCurrentView('admin-login', '/admin')}
-              className="hover:text-slate-300"
-            >
-              Store Admin
-            </button>
           </div>
         </div>
       </div>
