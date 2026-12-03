@@ -314,10 +314,11 @@ export const store = {
       return docs.map((d) => {
         const obj = docToObj(d);
         delete obj.passwordHash;
+        delete obj.sessionVersion;
         return obj;
       });
     }
-    return memory.users.map(({ passwordHash: _p, ...rest }) => rest);
+    return memory.users.map(({ passwordHash: _p, sessionVersion: _sessionVersion, ...rest }) => rest);
   },
 
   async deleteUser(id: string) {
