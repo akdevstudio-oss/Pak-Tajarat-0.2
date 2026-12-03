@@ -249,7 +249,8 @@ export function createApiRouter() {
       sessionReady: Boolean(
         process.env.PAK_TAJARAT_SESSION_SECRET?.trim() ||
         process.env.JWT_SECRET?.trim() ||
-        process.env.MONGODB_URI?.trim()
+        process.env.MONGODB_URI?.trim() ||
+        process.env.MONGODB_URL?.trim()
       ),
       passcodeConfigured: Boolean(
         process.env.PAK_TAJARAT_ADMIN_PASSWORD?.trim() || process.env.ADMIN_PASSCODE?.trim()
