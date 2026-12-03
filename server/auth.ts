@@ -7,10 +7,11 @@ const configuredSessionSecret =
 // A MongoDB URI is itself a high-entropy server-side secret. Deriving a stable
 // fallback from it prevents serverless instances from generating incompatible
 // session signatures when a dedicated session secret has not yet been added.
+const mongoUriForSession = process.env.MONGODB_URI?.trim() || process.env.MONGODB_URL?.trim();
 const SESSION_SECRET =
   configuredSessionSecret ||
-  (process.env.MONGODB_URI?.trim()
-    ? crypto.createHmac('sha256', process.env.MONGODB_URI.trim())
+  (mongoUriForSession
+    ? crypto.createHmac('sha256', mongoUriForSession)
         .update('pak-tajarat-0.2:session-signing-key')
         .digest('hex')
     : crypto.randomBytes(32).toString('hex'));
