@@ -673,7 +673,7 @@ export function createApiRouter() {
   });
 
   // ---------------- ADMIN API ROUTES ----------------
-  router.get('/admin/overview', requireLiveAdmin, async (_req, res) => {
+  router.get('/admin/overview', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       const [
         products,
