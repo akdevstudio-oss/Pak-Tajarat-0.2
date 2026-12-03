@@ -10,7 +10,9 @@ export async function connectMongoDB(): Promise<boolean> {
     return true;
   }
 
-  const uri = process.env.MONGODB_URI?.trim();
+  // Accept both variable names used in Vercel deployments. MONGODB_URI is canonical;
+  // MONGODB_URL remains supported for existing production environments.
+  const uri = process.env.MONGODB_URI?.trim() || process.env.MONGODB_URL?.trim();
   if (!uri) {
     mongoConnected = false;
     lastMongoError = 'MONGODB_URI is not configured; using in-memory storefront fallback.';
