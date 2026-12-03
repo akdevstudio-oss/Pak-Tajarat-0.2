@@ -50,14 +50,18 @@ export function createApiRouter() {
   };
 
   const requireLivePermission = (permission: string) => async (req: AuthenticatedRequest, res: any, next: any) => {
-    await requireLiveAdmin(req, res, async (error?: any) => {
-      if (error) return next(error);
-      if (res.headersSent) return;
-      const user = await store.findUserById(req.sessionUser!.userId);
-      if (user && (user.role === 'Admin' || user.role === 'Super Admin' ||
-        (user.role === 'Staff' && (user.permissions || []).includes(permission)))) return next();
+    try {
+      if (!req.sessionUser) return res.status(401).json({ error: 'Admin authentication required.' });
+      const user = await store.findUserById(req.sessionUser.userId);
+      if (!user || user.isActive === false) {
+        clearSessionCookie(res);
+        return res.status(401).json({ error: 'This admin account is inactive or no longer exists. Please sign in again.' });
+      }
+      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [] };
+      if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) return res.status(403).json({ error: 'Administrative access is not enabled for this account.' });
+      if (user.role === 'Admin' || user.role === 'Super Admin' || (user.permissions || []).includes(permission)) return next();
       return res.status(403).json({ error: `Permission '${permission}' is required.` });
-    });
+    } catch (err) { next(err); }
   };
 
   // ---------------- HEALTH & STOREFRONT BOOTSTRAP ----------------
@@ -922,6 +926,10 @@ export function createApiRouter() {
       const file = (req as any).file;
       if (!file) return res.status(400).json({ error: 'No image file provided.' });
       const folder = String(req.body?.folder || 'products');
+      const requiredPermission = folder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(folder) ? 'cms' : 'products';
+      if (req.sessionUser?.role === 'Staff' && !(req.sessionUser.permissions || []).includes(requiredPermission)) {
+        return res.status(403).json({ error: `Permission '${requiredPermission}' is required to upload into this folder.` });
+      }
       const altText = String(req.body?.altText || '');
       const uploaded = await uploadBufferToR2({
         buffer: file.buffer,
@@ -947,11 +955,16 @@ export function createApiRouter() {
   router.post('/admin/media/presign', requireLiveAdmin, async (req, res) => {
     try {
       const { fileName, mimeType, sizeBytes, folder } = req.body || {};
+      const uploadFolder = String(folder || 'products');
+      const requiredPermission = uploadFolder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(uploadFolder) ? 'cms' : 'products';
+      if (req.sessionUser?.role === 'Staff' && !(req.sessionUser.permissions || []).includes(requiredPermission)) {
+        return res.status(403).json({ error: `Permission '${requiredPermission}' is required to upload into this folder.` });
+      }
       const presigned = await createR2PresignedUpload({
         fileName: String(fileName || 'upload.webp'),
         mimeType: String(mimeType || 'image/webp'),
         sizeBytes: Number(sizeBytes || 1000),
-        folder: String(folder || 'products'),
+        folder: uploadFolder,
       });
       if (!presigned) {
         return res.json({ supported: false, message: 'R2 credentials not set; use /api/admin/media/upload fallback.' });
