@@ -155,7 +155,7 @@ export const AdminDashboardView: React.FC = () => {
           ) : activeTab === 'overview' ? (
             <AdminOverviewTab data={adminData} onJumpToTab={(t) => { if (visibleNavItems.some((item) => item.id === t)) setActiveTab(t as AdminSection); }} />
           ) : activeTab === 'products' ? (
-            <AdminProductsTab data={adminData} onRefresh={loadOverview} notify={notify} />
+            <AdminProductsTab data={adminData} currentUser={currentUser} onRefresh={loadOverview} notify={notify} />
           ) : activeTab === 'orders' ? (
             <AdminOrdersTab orders={adminData.orders || []} onRefresh={loadOverview} notify={notify} />
           ) : (
