@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Download, Image as ImageIcon, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, Image as ImageIcon, KeyRound, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 
 interface AdminOperationsTabProps {
   section: 'inventory' | 'customers' | 'marketing' | 'website' | 'reports' | 'settings';
   data: any;
+  currentUser?: any;
   onRefresh: () => Promise<void>;
   notify: (title: string, msg: string, type?: 'info' | 'success' | 'warning') => void;
 }
@@ -12,6 +13,7 @@ interface AdminOperationsTabProps {
 export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   section,
   data,
+  currentUser,
   onRefresh,
   notify,
 }) => {
@@ -48,8 +50,15 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
-  const [staffRole, setStaffRole] = useState<'Staff' | 'Admin'>('Staff');
   const [staffPermissions, setStaffPermissions] = useState<string[]>(['products', 'orders']);
+  const [editingStaffId, setEditingStaffId] = useState('');
+  const [editingStaffPermissions, setEditingStaffPermissions] = useState<string[]>([]);
+  const [resetStaffId, setResetStaffId] = useState('');
+  const [resetStaffPassword, setResetStaffPassword] = useState('');
+  const [accountCurrentPassword, setAccountCurrentPassword] = useState('');
+  const [accountNewPassword, setAccountNewPassword] = useState('');
+  const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
 
   // Import JSON state
   const [importJson, setImportJson] = useState('');
@@ -63,6 +72,19 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   const activityLogs = data?.activityLogs || [];
   const blogs = data?.blogs || [];
   const staticPages = data?.staticPages || [];
+  const fullAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
+  const can = (permission: string) => fullAdmin || Boolean(currentUser?.permissions?.includes(permission));
+  const permissionOptions = [
+    { key: 'products', label: 'Products & Categories' },
+    { key: 'orders', label: 'Order Management' },
+    { key: 'inventory', label: 'Inventory & Stock' },
+    { key: 'customers', label: 'Customers' },
+    { key: 'marketing', label: 'Marketing & Coupons' },
+    { key: 'cms', label: 'Website Pages & Banners' },
+    { key: 'blogs', label: 'Blog Management' },
+    { key: 'reports', label: 'Reports & Export' },
+    { key: 'settings', label: 'Store Settings' },
+  ];
 
   const exportCsv = (filename: string, rows: string[][]) => {
     const csv = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -74,6 +96,57 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  if (section === 'account') {
+    return (
+      <div className="max-w-2xl space-y-5">
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-6 space-y-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-[#0F9D58]" />
+            <h3 className="font-display font-bold text-base">Account & Security</h3>
+          </div>
+          <p className="text-xs text-slate-500">Signed in as <strong>{currentUser?.fullName}</strong> · {currentUser?.email} · {currentUser?.role}</p>
+        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPasswordSaving(true);
+            try {
+              await apiRequest('/api/auth/change-password', {
+                method: 'POST',
+                body: JSON.stringify({
+                  currentPassword: accountCurrentPassword,
+                  newPassword: accountNewPassword,
+                  confirmPassword: accountConfirmPassword,
+                }),
+              });
+              setAccountCurrentPassword('');
+              setAccountNewPassword('');
+              setAccountConfirmPassword('');
+              notify('Password changed', 'Your account password has been updated.', 'success');
+            } catch (err: any) {
+              notify('Password change failed', err?.message || 'Could not change password.', 'warning');
+            } finally {
+              setPasswordSaving(false);
+            }
+          }}
+          className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-[#0F9D58]" />
+            <h3 className="font-display font-bold text-base">Change Login Password</h3>
+          </div>
+          <input type="password" required autoComplete="current-password" value={accountCurrentPassword} onChange={(e) => setAccountCurrentPassword(e.target.value)} placeholder="Current password" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm" />
+          <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={accountNewPassword} onChange={(e) => setAccountNewPassword(e.target.value)} placeholder="New password (8–128 characters)" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm" />
+          <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={accountConfirmPassword} onChange={(e) => setAccountConfirmPassword(e.target.value)} placeholder="Confirm new password" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm" />
+          <button type="submit" disabled={passwordSaving || accountNewPassword.length < 8 || accountNewPassword !== accountConfirmPassword} className="px-5 py-2.5 rounded-xl bg-[#0F9D58] disabled:opacity-50 text-white text-xs font-bold">
+            {passwordSaving ? 'Updating…' : 'Update Password'}
+          </button>
+          <p className="text-[11px] text-slate-500">Your current password is required. New password must contain at least 8 characters.</p>
+        </form>
+      </div>
+    );
+  }
 
   if (section === 'inventory') {
     return (
@@ -390,6 +463,8 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   if (section === 'website') {
     return (
       <div className="space-y-6">
+        {can('cms') && (
+        <>
         {/* Homepage Sections Config */}
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -464,9 +539,13 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
           </div>
         </div>
 
+        </>
+        )}
+
         {/* Static Pages & Blog CMS */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3">
+          {can('cms') && (
+          <div className={can('blogs') ? 'lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3' : 'lg:col-span-12 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3'}>
             <h3 className="font-display font-bold text-base">Static Pages Content</h3>
             <select
               value={activeStaticSlug}
@@ -512,7 +591,9 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             </button>
           </div>
 
-          <div className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3">
+          )}
+          {can('blogs') && (
+          <div className={can('cms') ? 'lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3' : 'lg:col-span-12 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3'}>
             <h3 className="font-display font-bold text-base">Publish Store Blog Article</h3>
             <input
               type="text"
@@ -659,6 +740,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
               )}
             </div>
           </div>
+          )}
         </div>
       </div>
     );
@@ -827,112 +909,114 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
         </div>
       </form>
 
-      {/* Admin Staff & Role Management */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await apiRequest('/api/admin/users', {
-              method: 'POST',
-              body: JSON.stringify({
-                fullName: staffName,
-                email: staffEmail,
-                password: staffPassword,
-                role: staffRole,
-                permissions: staffPermissions,
-              }),
-            });
-            setStaffName('');
-            setStaffEmail('');
-            setStaffPassword('');
-            await onRefresh();
-            notify('Staff added', 'New admin/staff account created.', 'success');
-          }}
-          className="lg:col-span-5 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs"
-        >
-          <h3 className="font-display font-bold text-sm">Add Staff / Admin User</h3>
-          <input
-            type="text"
-            required
-            value={staffName}
-            onChange={(e) => setStaffName(e.target.value)}
-            placeholder="Staff Full Name"
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent"
-          />
-          <input
-            type="email"
-            required
-            value={staffEmail}
-            onChange={(e) => setStaffEmail(e.target.value)}
-            placeholder="Email"
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent"
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={staffPassword}
-            onChange={(e) => setStaffPassword(e.target.value)}
-            placeholder="Temporary Password"
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent"
-          />
-          <select
-            value={staffRole}
-            onChange={(e) => setStaffRole(e.target.value as any)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+      {fullAdmin && (
+      <div className="space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest('/api/admin/users', {
+                  method: 'POST',
+                  body: JSON.stringify({ fullName: staffName, email: staffEmail, password: staffPassword, permissions: staffPermissions }),
+                });
+                setStaffName('');
+                setStaffEmail('');
+                setStaffPassword('');
+                setStaffPermissions(['products', 'orders']);
+                await onRefresh();
+                notify('Employee created', 'Employee can now sign in with the email and temporary password.', 'success');
+              } catch (err: any) {
+                notify('Could not create employee', err?.message || 'Please check employee details.', 'warning');
+              }
+            }}
+            className="lg:col-span-5 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs"
           >
-            <option value="Staff">Staff (Scoped Permissions)</option>
-            <option value="Admin">Admin (Full Store)</option>
-          </select>
-          <button type="submit" className="px-4 py-2 rounded-xl bg-[#0F9D58] text-white font-bold">
-            Create Staff Account
-          </button>
-        </form>
+            <h3 className="font-display font-bold text-sm">Create Employee Account</h3>
+            <p className="text-slate-500">Employee login ID is their email address. Create a temporary password and select only the sections they need.</p>
+            <input type="text" required value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Employee full name" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent" />
+            <input type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} placeholder="Employee email / login ID" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent" />
+            <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={staffPassword} onChange={(e) => setStaffPassword(e.target.value)} placeholder="Temporary password (min 8)" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent" />
+            <div className="pt-2 space-y-2">
+              <div className="font-bold">Give access to:</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {permissionOptions.map((option) => (
+                  <label key={option.key} className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-700 p-2">
+                    <input type="checkbox" checked={staffPermissions.includes(option.key)} onChange={(e) => setStaffPermissions((prev) => e.target.checked ? [...prev, option.key] : prev.filter((p) => p !== option.key))} className="accent-[#0F9D58]" />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <button type="submit" disabled={staffPassword.length < 8 || staffPermissions.length === 0} className="px-4 py-2.5 rounded-xl bg-[#0F9D58] disabled:opacity-50 text-white font-bold">
+              Create Employee Login
+            </button>
+          </form>
 
-        <div className="lg:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
-          <h3 className="font-display font-bold text-sm">Recent Admin Activity & Import Migration</h3>
-          <div className="space-y-1.5 max-h-40 overflow-y-auto">
-            {activityLogs.slice(0, 10).map((log: any, idx: number) => (
-              <div key={log.id || idx} className="flex justify-between py-1 border-b border-slate-100 dark:border-zinc-800">
-                <span>
-                  <strong>{log.action}</strong> ({log.entity}) — {log.actorEmail}
-                </span>
-                <span className="text-slate-400">{log.details}</span>
+          <div className="lg:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
+            <h3 className="font-display font-bold text-sm">Employee Access Management</h3>
+            {users.filter((user: any) => user.role === 'Staff').length === 0 ? (
+              <p className="text-slate-500">No employee accounts created yet.</p>
+            ) : users.filter((user: any) => user.role === 'Staff').map((employee: any) => (
+              <div key={employee.id} className="p-3 rounded-xl border border-slate-200 dark:border-zinc-700 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold truncate">{employee.fullName}</div>
+                    <div className="text-slate-500 truncate">{employee.email}</div>
+                    <div className={employee.isActive === false ? 'text-rose-500 font-semibold' : 'text-emerald-600 font-semibold'}>{employee.isActive === false ? 'Deactivated' : 'Active'}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => { setEditingStaffId(editingStaffId === employee.id ? '' : employee.id); setEditingStaffPermissions(employee.permissions || []); }} className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 font-semibold">Edit Access</button>
+                    <button type="button" onClick={async () => { try { await apiRequest(`/api/admin/users/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: employee.isActive === false }) }); await onRefresh(); notify('Employee status updated', 'Account access status saved.', 'success'); } catch (err: any) { notify('Update failed', err?.message || 'Could not update employee.', 'warning'); } }} className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 font-semibold">{employee.isActive === false ? 'Activate' : 'Deactivate'}</button>
+                    <button type="button" onClick={() => { setResetStaffId(resetStaffId === employee.id ? '' : employee.id); setResetStaffPassword(''); }} className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 font-semibold">Reset Password</button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {(employee.permissions || []).map((permission: string) => <span key={permission} className="px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">{permissionOptions.find((p) => p.key === permission)?.label || permission}</span>)}
+                  {!(employee.permissions || []).length && <span className="text-slate-500">No dashboard permissions assigned</span>}
+                </div>
+                {editingStaffId === employee.id && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-zinc-700 space-y-2">
+                    <div className="font-bold">Update allowed sections</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {permissionOptions.map((option) => (
+                        <label key={option.key} className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-700 p-2">
+                          <input type="checkbox" checked={editingStaffPermissions.includes(option.key)} onChange={(e) => setEditingStaffPermissions((prev) => e.target.checked ? [...prev, option.key] : prev.filter((p) => p !== option.key))} className="accent-[#0F9D58]" />
+                          <span>{option.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <button type="button" disabled={!editingStaffPermissions.length} onClick={async () => { try { await apiRequest(`/api/admin/users/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ permissions: editingStaffPermissions }) }); setEditingStaffId(''); await onRefresh(); notify('Access updated', 'Employee permissions saved.', 'success'); } catch (err: any) { notify('Update failed', err?.message || 'Could not save permissions.', 'warning'); } }} className="px-3 py-2 rounded-lg bg-[#0F9D58] disabled:opacity-50 text-white font-bold">Save Permissions</button>
+                  </div>
+                )}
+                {resetStaffId === employee.id && (
+                  <form onSubmit={async (e) => { e.preventDefault(); try { await apiRequest(`/api/admin/users/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ newPassword: resetStaffPassword }) }); setResetStaffId(''); setResetStaffPassword(''); notify('Password reset', 'New temporary password is ready to share securely with the employee.', 'success'); } catch (err: any) { notify('Reset failed', err?.message || 'Could not reset password.', 'warning'); } }} className="pt-2 border-t border-slate-100 dark:border-zinc-700 flex flex-wrap gap-2">
+                    <input type="password" required minLength={8} maxLength={128} value={resetStaffPassword} onChange={(e) => setResetStaffPassword(e.target.value)} placeholder="New temporary password (min 8)" className="flex-1 min-w-48 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent" />
+                    <button type="submit" disabled={resetStaffPassword.length < 8} className="px-3 py-2 rounded-lg bg-[#0F9D58] disabled:opacity-50 text-white font-bold">Set Password</button>
+                  </form>
+                )}
               </div>
             ))}
           </div>
-          <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-            <div className="font-bold">Migrate Legacy JSON Data to MongoDB</div>
-            <textarea
-              rows={2}
-              value={importJson}
-              onChange={(e) => setImportJson(e.target.value)}
-              placeholder='Paste JSON { "products": [...], "categories": [...], "orders": [...] }'
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent font-mono"
-            />
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const parsed = JSON.parse(importJson);
-                  const res = await apiRequest<{ imported: any }>('/api/admin/migrate-import', {
-                    method: 'POST',
-                    body: JSON.stringify(parsed),
-                  });
-                  setImportJson('');
-                  await onRefresh();
-                  notify('Import complete', `Imported: ${JSON.stringify(res.imported)}`, 'success');
-                } catch (err: any) {
-                  notify('Import failed', err?.message || 'Invalid JSON.', 'warning');
-                }
-              }}
-              className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold"
-            >
-              Run Import
-            </button>
-          </div>
         </div>
       </div>
+      )}
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
+        <h3 className="font-display font-bold text-sm">Recent Admin Activity & Import Migration</h3>
+        <div className="space-y-1.5 max-h-40 overflow-y-auto">
+          {activityLogs.slice(0, 10).map((log: any, idx: number) => (
+            <div key={log.id || idx} className="flex justify-between py-1 border-b border-slate-100 dark:border-zinc-800">
+              <span><strong>{log.action}</strong> ({log.entity}) — {log.actorEmail}</span>
+              <span className="text-slate-400">{log.details}</span>
+            </div>
+          ))}
+        </div>
+        <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+          <div className="font-bold">Migrate Legacy JSON Data to MongoDB</div>
+          <textarea rows={2} value={importJson} onChange={(e) => setImportJson(e.target.value)} placeholder='Paste JSON { "products": [...], "categories": [...], "orders": [...] }' className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent font-mono" />
+          <button type="button" onClick={async () => { try { const parsed = JSON.parse(importJson); const res = await apiRequest<{ imported: any }>('/api/admin/migrate-import', { method: 'POST', body: JSON.stringify(parsed) }); setImportJson(''); await onRefresh(); notify('Import complete', `Imported: ${JSON.stringify(res.imported)}`, 'success'); } catch (err: any) { notify('Import failed', err?.message || 'Invalid JSON.', 'warning'); } }} className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">Run Import</button>
+        </div>
+      </div>      </div>
     </div>
   );
 };
