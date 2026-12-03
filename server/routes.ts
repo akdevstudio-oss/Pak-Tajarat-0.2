@@ -49,7 +49,7 @@ export function createApiRouter() {
         return res.status(401).json({ error: 'Your session expired after a security update. Please sign in again.' });
       }
       req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [],
-        sessionVersion: user.sessionVersion || 0, sessionVersion: user.sessionVersion || 0 };
+        sessionVersion: user.sessionVersion || 0 };
       next();
     } catch (err) { next(err); }
   };
@@ -155,6 +155,7 @@ export function createApiRouter() {
         fullName: user.fullName,
         role: user.role,
         permissions: user.permissions || [],
+        sessionVersion: user.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       res.status(201).json({ user: sanitizeUser(user), token });
