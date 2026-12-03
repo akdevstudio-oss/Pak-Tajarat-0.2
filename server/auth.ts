@@ -23,6 +23,7 @@ export interface SessionPayload {
   fullName: string;
   role: 'Customer' | 'Staff' | 'Admin' | 'Super Admin';
   permissions: string[];
+  sessionVersion?: number;
   exp: number;
 }
 
