@@ -146,8 +146,8 @@ function resolveInitialRoute(): {
   const path = window.location.pathname.toLowerCase().replace(/\/$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
 
-  if (path === '/admin' || path === '/pkadmin' || path === '/admin/login') return { view: 'admin-login' };
-  if (path === '/admin/dashboard' || path === '/pkadmin/dashboard') return { view: 'admin-dashboard' };
+  if (path === '/admin') return { view: 'admin-login' };
+  if (path === '/admin/dashboard') return { view: 'admin-dashboard' };
   if (path === '/cart') return { view: 'cart' };
   if (path === '/checkout') return { view: 'checkout' };
   if (path === '/track-order') return { view: 'track-order' };
