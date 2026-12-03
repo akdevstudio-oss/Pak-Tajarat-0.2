@@ -3,7 +3,7 @@ import { Download, Image as ImageIcon, KeyRound, Plus, ShieldCheck, Trash2, Uplo
 import { apiRequest } from '../../services/api';
 
 interface AdminOperationsTabProps {
-  section: 'inventory' | 'customers' | 'marketing' | 'website' | 'reports' | 'settings';
+  section: 'inventory' | 'customers' | 'marketing' | 'website' | 'reports' | 'settings' | 'account';
   data: any;
   currentUser?: any;
   onRefresh: () => Promise<void>;
@@ -1001,6 +1001,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
         </div>
       </div>
       )}
+      {fullAdmin && (
       <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
         <h3 className="font-display font-bold text-sm">Recent Admin Activity & Import Migration</h3>
         <div className="space-y-1.5 max-h-40 overflow-y-auto">
@@ -1016,7 +1017,8 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
           <textarea rows={2} value={importJson} onChange={(e) => setImportJson(e.target.value)} placeholder='Paste JSON { "products": [...], "categories": [...], "orders": [...] }' className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent font-mono" />
           <button type="button" onClick={async () => { try { const parsed = JSON.parse(importJson); const res = await apiRequest<{ imported: any }>('/api/admin/migrate-import', { method: 'POST', body: JSON.stringify(parsed) }); setImportJson(''); await onRefresh(); notify('Import complete', `Imported: ${JSON.stringify(res.imported)}`, 'success'); } catch (err: any) { notify('Import failed', err?.message || 'Invalid JSON.', 'warning'); } }} className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">Run Import</button>
         </div>
-      </div>      </div>
+      </div>
+      )}
     </div>
   );
 };
