@@ -713,7 +713,7 @@ export function createApiRouter() {
       const isFullAdmin = actor.sessionUser?.role === 'Admin' || actor.sessionUser?.role === 'Super Admin';
       const can = (key: string) => isFullAdmin || Boolean(actor.sessionUser?.permissions?.includes(key));
       res.json({
-        products: can('products') || can('inventory') || can('reports') ? products : [],
+        products: can('products') || can('inventory') || can('reports') ? (isFullAdmin ? products : products.map((product: any) => { const { costPrice: _costPrice, ...safeProduct } = product; return safeProduct; })) : [],
         categories: can('products') ? categories : [],
         brands: can('products') ? brands : [],
         orders: can('orders') || can('reports') ? orders : [],
