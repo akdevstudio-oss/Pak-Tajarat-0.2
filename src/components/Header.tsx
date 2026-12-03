@@ -51,6 +51,20 @@ export const Header: React.FC = () => {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   const activeHoveredCat =
     categories.find((c) => c.id === hoveredCatId) || categories[0] || null;
 
@@ -73,9 +87,9 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand Logo + Single-Line Navigation */}
-        <div className="flex items-center gap-7 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-7 min-w-0 flex-1">
           <button
             type="button"
             onClick={() => setCurrentView('home', '/')}
@@ -283,7 +297,7 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Right: Utility Icons, Urdu/EN Pill, Download the App CTA */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={toggleDarkMode}
@@ -302,7 +316,7 @@ export const Header: React.FC = () => {
                 setCurrentView('auth', '/auth');
               }
             }}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors relative"
+            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors relative"
             aria-label="Account & Wishlist"
             title={currentUser ? currentUser.fullName : 'Sign in'}
           >
@@ -315,7 +329,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setCartDrawerOpen(true)}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+            className="relative inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
             aria-label="Open shopping cart"
           >
             <ShoppingBag className="w-[18px] h-[18px]" />
@@ -347,7 +361,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+            className="lg:hidden inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
             aria-label="Open mobile menu"
           >
             <Menu className="w-5 h-5" />
@@ -362,7 +376,7 @@ export const Header: React.FC = () => {
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-80 max-w-[85vw] bg-white dark:bg-zinc-950 h-full shadow-2xl flex flex-col overflow-y-auto p-5">
+          <div className="relative z-10 w-[min(22rem,88vw)] bg-white dark:bg-zinc-950 h-full min-h-0 shadow-2xl flex flex-col overflow-y-auto overscroll-contain p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-zinc-800">
               <Logo storeName={siteSettings.storeName} />
               <button
