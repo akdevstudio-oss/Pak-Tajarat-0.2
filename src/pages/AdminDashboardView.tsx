@@ -58,7 +58,7 @@ export const AdminDashboardView: React.FC = () => {
   const fullAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
   const hasAccess = (permission: string) => fullAdmin || Boolean(currentUser?.permissions?.includes(permission));
   const navItems: Array<{ id: AdminSection; label: string; icon: any; visible: boolean }> = [
-    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, visible: true },
+    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, visible: fullAdmin || Boolean(currentUser?.permissions?.length) },
     { id: 'products', label: 'Products & Categories', icon: Package, visible: hasAccess('products') },
     { id: 'orders', label: 'Order Management', icon: ShoppingCart, visible: hasAccess('orders') },
     { id: 'inventory', label: 'Inventory & Stock', icon: Boxes, visible: hasAccess('inventory') },
