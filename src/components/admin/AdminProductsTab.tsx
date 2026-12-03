@@ -44,7 +44,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, curren
       brand: brands[0]?.name || 'Pak-Tajarat Originals',
       price: 1999,
       originalPrice: 2499,
-      costPrice: 1200,
+      ...(canViewCostPrice ? { costPrice: 1200 } : {}),
       stock: 20,
       tags: [],
       specifications: { Material: 'Standard', Warranty: '7-Day Replacement' },
