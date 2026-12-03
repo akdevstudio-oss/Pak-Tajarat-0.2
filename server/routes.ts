@@ -6,7 +6,6 @@ import {
   AuthenticatedRequest,
   clearSessionCookie,
   createSessionToken,
-  hashPassword,
   rateLimitAuth,
   requireAuth,
   setSessionCookie,
@@ -628,7 +627,7 @@ export function createApiRouter() {
     if (!user || !verifyPassword(parsed.data.currentPassword, user.passwordHash)) {
       return res.status(400).json({ error: 'Current password is incorrect.' });
     }
-    await store.updateUser(user.id, { passwordHash: hashPassword(parsed.data.newPassword) });
+    await store.updateUser(user.id, { newPassword: parsed.data.newPassword });
     res.json({ ok: true });
   });
 
