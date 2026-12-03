@@ -15,15 +15,15 @@ const privacySections: PolicySection[] = [
   {
     title: '2. How we use your information',
     body: [
-      'We use information to manage your account, confirm and fulfil orders, arrange delivery, provide customer support, prevent misuse and improve the shopping experience.',
-      'We may send service messages about an order, account or important store updates. Marketing messages, where offered, can be managed using the unsubscribe option or by contacting us.',
+      'We use your personal information only for purposes directly related to your purchase: confirming and processing your order, contacting you about that order, preparing the parcel, arranging delivery and handling order-related support or returns.',
+      'We do not use customer contact details for unrelated advertising or marketing. We do not sell, rent or trade customer personal information.',
     ],
   },
   {
     title: '3. Payments and delivery partners',
     body: [
-      'Payment and delivery options are shown during checkout. Where an external payment provider or courier is involved, relevant information may be shared with that provider only to complete the requested service.',
-      'Pak-Tajarat does not ask you to share your account password or one-time verification codes with our support team.',
+      'Your name, delivery address and phone number may be given to the courier company only when needed to deliver your parcel. If you choose an online payment method, the minimum information required to process that payment may be handled by the payment provider.',
+      'We do not share customer data with other sellers, advertisers, marketing companies or unrelated third parties. We do not disclose it for anyone else’s independent use. Pak-Tajarat does not ask you to share your account password or one-time verification codes with our support team.',
     ],
   },
   {
@@ -36,8 +36,8 @@ const privacySections: PolicySection[] = [
   {
     title: '5. Sharing and protecting information',
     body: [
-      'We do not sell your personal information. Information may be processed by service providers that help operate the website, host data, process payments, deliver orders or protect the service. They should receive only the information needed for their task.',
-      'We use reasonable technical and organisational safeguards. No website or online transmission can be guaranteed to be completely secure, so please use a strong, unique password and keep your sign-in details private.',
+      'Customer information is kept for order processing, delivery, after-sales support and any record-keeping required by law. It is not shared with other customers, sellers or unrelated businesses. The only external disclosures are the minimum details required by the courier to deliver your parcel and, if you select online payment, the payment provider to complete that transaction.',
+      'We use reasonable technical and organisational safeguards to protect customer information against unauthorised access, use or disclosure. Access should be limited to people who need the information to fulfil the order. No website or online transmission can be guaranteed to be completely secure.',
     ],
   },
   {
@@ -205,30 +205,26 @@ const PolicyPage: React.FC<{ kind: 'privacy' | 'terms'; title: string; intro: st
             </span>
           </div>
 
-          {customContent ? (
-            <div className="whitespace-pre-line text-sm leading-8 text-slate-600 dark:text-zinc-300">{customContent}</div>
-          ) : (
-            <div className="space-y-8">
-              {sections.map((section, index) => (
-                <section id={`policy-section-${index + 1}`} key={section.title} className="scroll-mt-8">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-extrabold text-[#087342] dark:bg-emerald-950/60 dark:text-emerald-300">
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">{section.title}</h3>
-                      <div className="mt-3 space-y-3">
-                        {section.body.map((paragraph) => (
-                          <p key={paragraph} className="text-sm leading-7 text-slate-600 dark:text-zinc-300">{paragraph}</p>
-                        ))}
-                      </div>
+          <div className="space-y-8">
+            {sections.map((section, index) => (
+              <section id={`policy-section-${index + 1}`} key={section.title} className="scroll-mt-8">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-extrabold text-[#087342] dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">{section.title}</h3>
+                    <div className="mt-3 space-y-3">
+                      {section.body.map((paragraph) => (
+                        <p key={paragraph} className="text-sm leading-7 text-slate-600 dark:text-zinc-300">{paragraph}</p>
+                      ))}
                     </div>
                   </div>
-                  {index !== sections.length - 1 && <div className="ml-10 mt-7 border-b border-slate-100 dark:border-zinc-800" />}
-                </section>
-              ))}
-            </div>
-          )}
+                </div>
+                {index !== sections.length - 1 && <div className="ml-10 mt-7 border-b border-slate-100 dark:border-zinc-800" />}
+              </section>
+            ))}
+          </div>
 
           <div className="mt-10 rounded-2xl border border-emerald-100 bg-[#f4fbf6] p-5 dark:border-emerald-900/50 dark:bg-emerald-950/20 sm:flex sm:items-center sm:justify-between sm:gap-5">
             <div className="flex items-start gap-3">
