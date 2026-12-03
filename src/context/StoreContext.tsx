@@ -397,6 +397,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [currentView, selectedProduct, siteSettings]);
 
+  // Apply the administrator-selected favicon across browser tab icon links.
+  useEffect(() => {
+    const faviconUrl = siteSettings.faviconUrl || '/favicon.svg';
+    const iconLinks = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
+    iconLinks.forEach((link) => {
+      link.href = faviconUrl;
+      if (faviconUrl.toLowerCase().includes('.svg')) link.type = 'image/svg+xml';
+      else if (faviconUrl.toLowerCase().match(/\\.(png|webp)(\\?|$)/)) link.type = 'image/png';
+      else link.type = 'image/x-icon';
+    });
+  }, [siteSettings.faviconUrl]);
+
   // Persist cart to localStorage and sync asynchronously to backend
   useEffect(() => {
     try {
