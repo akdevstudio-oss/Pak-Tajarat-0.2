@@ -66,7 +66,7 @@ export const AdminDashboardView: React.FC = () => {
     { id: 'marketing', label: 'Marketing & Coupons', icon: Megaphone, visible: hasAccess('marketing') },
     { id: 'website', label: 'Website & Content', icon: Globe, visible: hasAccess('cms') || hasAccess('blogs') },
     { id: 'reports', label: 'Reports & Export', icon: BarChart3, visible: hasAccess('reports') },
-    { id: 'settings', label: 'System & Staff', icon: Settings, visible: hasAccess('settings') || fullAdmin },
+    { id: 'settings', label: 'Settings, Branding & Staff', icon: Settings, visible: hasAccess('settings') || fullAdmin },
     { id: 'account', label: 'My Account', icon: Settings, visible: true },
   ];
   const visibleNavItems = navItems.filter((item) => item.visible);
