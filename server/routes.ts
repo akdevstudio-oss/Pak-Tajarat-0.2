@@ -8,9 +8,7 @@ import {
   createSessionToken,
   hashPassword,
   rateLimitAuth,
-  requireAdmin,
   requireAuth,
-  requirePermission,
   setSessionCookie,
   verifyPassword,
 } from './auth';
@@ -28,8 +26,39 @@ function sanitizeUser(user: any) {
   return safe;
 }
 
+const STAFF_PERMISSION_KEYS = [
+  'products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'blogs',
+] as const;
+
 export function createApiRouter() {
   const router = express.Router();
+
+  const requireLiveAdmin = async (req: AuthenticatedRequest, res: any, next: any) => {
+    try {
+      if (!req.sessionUser) return res.status(401).json({ error: 'Admin authentication required.' });
+      const user = await store.findUserById(req.sessionUser.userId);
+      if (!user || user.isActive === false) {
+        clearSessionCookie(res);
+        return res.status(401).json({ error: 'This admin account is inactive or no longer exists. Please sign in again.' });
+      }
+      if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) {
+        return res.status(403).json({ error: 'Administrative access is not enabled for this account.' });
+      }
+      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [] };
+      next();
+    } catch (err) { next(err); }
+  };
+
+  const requireLivePermission = (permission: string) => async (req: AuthenticatedRequest, res: any, next: any) => {
+    await requireLiveAdmin(req, res, async (error?: any) => {
+      if (error) return next(error);
+      if (res.headersSent) return;
+      const user = await store.findUserById(req.sessionUser!.userId);
+      if (user && (user.role === 'Admin' || user.role === 'Super Admin' ||
+        (user.role === 'Staff' && (user.permissions || []).includes(permission)))) return next();
+      return res.status(403).json({ error: `Permission '${permission}' is required.` });
+    });
+  };
 
   // ---------------- HEALTH & STOREFRONT BOOTSTRAP ----------------
   router.get('/health', (_req, res) => {
@@ -151,6 +180,24 @@ export function createApiRouter() {
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Sign in failed.' });
     }
+  });
+
+  router.post('/auth/change-password', requireAuth, rateLimitAuth(8), async (req: AuthenticatedRequest, res) => {
+    const schema = z.object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(8).max(128),
+      confirmPassword: z.string().min(8).max(128),
+    }).refine((v) => v.newPassword === v.confirmPassword, { message: 'New passwords do not match.' });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid password details.' });
+    const user = await store.findUserById(req.sessionUser!.userId);
+    if (!user || user.isActive === false) return res.status(401).json({ error: 'Account is unavailable. Please sign in again.' });
+    if (!verifyPassword(parsed.data.currentPassword, user.passwordHash)) return res.status(400).json({ error: 'Current password is incorrect.' });
+    await store.updateUser(user.id, { newPassword: parsed.data.newPassword });
+    const token = createSessionToken({ userId: user.id, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [] });
+    setSessionCookie(res, token);
+    await store.logActivity({ actorId: user.id, actorEmail: user.email, actorRole: user.role, action: 'CHANGE_PASSWORD', entity: 'Auth', details: 'Account password changed by account owner.' });
+    res.json({ ok: true, token });
   });
 
   router.post('/auth/logout', (_req, res) => {
@@ -608,7 +655,7 @@ export function createApiRouter() {
   });
 
   // ---------------- ADMIN API ROUTES ----------------
-  router.get('/admin/overview', requireAdmin, async (_req, res) => {
+  router.get('/admin/overview', requireLiveAdmin, async (_req, res) => {
     try {
       const [
         products,
@@ -644,33 +691,33 @@ export function createApiRouter() {
         store.listActivityLogs(),
       ]);
 
+      const actor = req as AuthenticatedRequest;
+      const isFullAdmin = actor.sessionUser?.role === 'Admin' || actor.sessionUser?.role === 'Super Admin';
+      const can = (key: string) => isFullAdmin || Boolean(actor.sessionUser?.permissions?.includes(key));
       res.json({
-        products,
-        categories,
-        brands,
-        orders,
-        users,
-        coupons,
-        reviews,
-        banners,
-        homepageSections,
-        siteSettings,
-        staticPages,
-        blogs,
-        mediaAssets,
-        inventoryLogs,
-        activityLogs,
-        systemStatus: {
-          db: getDbStatus(),
-          storage: getR2Status(),
-        },
+        products: can('products') || can('inventory') ? products : [],
+        categories: can('products') ? categories : [],
+        brands: can('products') ? brands : [],
+        orders: can('orders') ? orders : [],
+        users: isFullAdmin ? users : [],
+        coupons: can('marketing') ? coupons : [],
+        reviews: can('products') ? reviews : [],
+        banners: can('cms') ? banners : [],
+        homepageSections: can('cms') ? homepageSections : [],
+        siteSettings: can('settings') ? siteSettings : {},
+        staticPages: can('cms') ? staticPages : [],
+        blogs: can('blogs') ? blogs : [],
+        mediaAssets: can('products') || can('cms') || can('blogs') ? mediaAssets : [],
+        inventoryLogs: can('inventory') ? inventoryLogs : [],
+        activityLogs: isFullAdmin ? activityLogs : [],
+        systemStatus: can('settings') ? { db: getDbStatus(), storage: getR2Status() } : {},
       });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Failed to load admin overview.' });
     }
   });
 
-  router.post('/admin/products', requireAdmin, requirePermission('products'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/products', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
     try {
       const product = await store.upsertProduct(req.body, req.sessionUser!.email);
       await store.logActivity({
@@ -688,7 +735,7 @@ export function createApiRouter() {
     }
   });
 
-  router.patch('/admin/products/:id/stock', requireAdmin, requirePermission('inventory'), async (req: AuthenticatedRequest, res) => {
+  router.patch('/admin/products/:id/stock', requireLiveAdmin, requireLivePermission('inventory'), async (req: AuthenticatedRequest, res) => {
     const stock = Number(req.body?.stock);
     const reason = String(req.body?.reason || 'Manual stock adjustment');
     if (Number.isNaN(stock) || stock < 0) return res.status(400).json({ error: 'Invalid stock count.' });
@@ -697,7 +744,7 @@ export function createApiRouter() {
     res.json({ product });
   });
 
-  router.delete('/admin/products/:id', requireAdmin, requirePermission('products'), async (req: AuthenticatedRequest, res) => {
+  router.delete('/admin/products/:id', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
     await store.deleteProduct(req.params.id);
     await store.logActivity({
       actorId: req.sessionUser!.userId,
@@ -710,27 +757,27 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.post('/admin/categories', requireAdmin, requirePermission('products'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/categories', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
     const category = await store.upsertCategory(req.body);
     res.status(201).json({ category });
   });
 
-  router.delete('/admin/categories/:id', requireAdmin, requirePermission('products'), async (req, res) => {
+  router.delete('/admin/categories/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
     await store.deleteCategory(req.params.id);
     res.json({ ok: true });
   });
 
-  router.post('/admin/brands', requireAdmin, requirePermission('products'), async (req, res) => {
+  router.post('/admin/brands', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
     const brand = await store.upsertBrand(req.body);
     res.status(201).json({ brand });
   });
 
-  router.delete('/admin/brands/:id', requireAdmin, requirePermission('products'), async (req, res) => {
+  router.delete('/admin/brands/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
     await store.deleteBrand(req.params.id);
     res.json({ ok: true });
   });
 
-  router.patch('/admin/orders/:id/status', requireAdmin, requirePermission('orders'), async (req: AuthenticatedRequest, res) => {
+  router.patch('/admin/orders/:id/status', requireLiveAdmin, requireLivePermission('orders'), async (req: AuthenticatedRequest, res) => {
     const schema = z.object({
       status: z.enum(ORDER_STATUSES as unknown as [string, ...string[]]).optional(),
       trackingNumber: z.string().max(80).optional(),
@@ -755,42 +802,42 @@ export function createApiRouter() {
     res.json({ order });
   });
 
-  router.post('/admin/coupons', requireAdmin, requirePermission('marketing'), async (req, res) => {
+  router.post('/admin/coupons', requireLiveAdmin, requireLivePermission('marketing'), async (req, res) => {
     const coupon = await store.upsertCoupon(req.body);
     res.status(201).json({ coupon });
   });
 
-  router.delete('/admin/coupons/:codeOrId', requireAdmin, requirePermission('marketing'), async (req, res) => {
+  router.delete('/admin/coupons/:codeOrId', requireLiveAdmin, requireLivePermission('marketing'), async (req, res) => {
     await store.deleteCoupon(req.params.codeOrId);
     res.json({ ok: true });
   });
 
-  router.patch('/admin/reviews/:id', requireAdmin, requirePermission('products'), async (req, res) => {
+  router.patch('/admin/reviews/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
     const review = await store.toggleReviewApproval(req.params.id, Boolean(req.body?.isApproved));
     res.json({ review });
   });
 
-  router.delete('/admin/reviews/:id', requireAdmin, requirePermission('products'), async (req, res) => {
+  router.delete('/admin/reviews/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
     await store.deleteReview(req.params.id);
     res.json({ ok: true });
   });
 
-  router.post('/admin/banners', requireAdmin, requirePermission('cms'), async (req, res) => {
+  router.post('/admin/banners', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
     const banner = await store.upsertBanner(req.body);
     res.status(201).json({ banner });
   });
 
-  router.delete('/admin/banners/:id', requireAdmin, requirePermission('cms'), async (req, res) => {
+  router.delete('/admin/banners/:id', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
     await store.deleteBanner(req.params.id);
     res.json({ ok: true });
   });
 
-  router.put('/admin/homepage-sections', requireAdmin, requirePermission('cms'), async (req, res) => {
+  router.put('/admin/homepage-sections', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
     const sections = await store.saveHomepageSections(Array.isArray(req.body?.sections) ? req.body.sections : []);
     res.json({ homepageSections: sections });
   });
 
-  router.put('/admin/settings', requireAdmin, requirePermission('settings'), async (req: AuthenticatedRequest, res) => {
+  router.put('/admin/settings', requireLiveAdmin, requireLivePermission('settings'), async (req: AuthenticatedRequest, res) => {
     const siteSettings = await store.updateSiteSettings(req.body);
     await store.logActivity({
       actorId: req.sessionUser!.userId,
@@ -802,7 +849,7 @@ export function createApiRouter() {
     res.json({ siteSettings });
   });
 
-  router.put('/admin/pages/:slug', requireAdmin, requirePermission('cms'), async (req, res) => {
+  router.put('/admin/pages/:slug', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
     const page = await store.upsertStaticPage({
       slug: req.params.slug,
       title: req.body?.title || req.params.slug,
@@ -813,44 +860,64 @@ export function createApiRouter() {
     res.json({ page });
   });
 
-  router.post('/admin/blogs', requireAdmin, requirePermission('blogs'), async (req, res) => {
+  router.post('/admin/blogs', requireLiveAdmin, requireLivePermission('blogs'), async (req, res) => {
     const blog = await store.upsertBlog(req.body);
     res.status(201).json({ blog });
   });
 
-  router.delete('/admin/blogs/:id', requireAdmin, requirePermission('blogs'), async (req, res) => {
+  router.delete('/admin/blogs/:id', requireLiveAdmin, requireLivePermission('blogs'), async (req, res) => {
     await store.deleteBlog(req.params.id);
     res.json({ ok: true });
   });
 
-  router.post('/admin/users', requireAdmin, requirePermission('staff'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/users', requireLiveAdmin, requireLivePermission('staff'), async (req: AuthenticatedRequest, res) => {
+    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) return res.status(403).json({ error: 'Only an administrator can create employee accounts.' });
     const schema = z.object({
-      fullName: z.string().trim().min(2),
-      email: z.string().trim().email(),
-      password: z.string().min(6),
-      role: z.enum(['Staff', 'Admin', 'Super Admin', 'Customer']),
-      permissions: z.array(z.string()).optional().default([]),
+      fullName: z.string().trim().min(2).max(100),
+      email: z.string().trim().email().max(150),
+      password: z.string().min(8).max(128),
+      permissions: z.array(z.enum(STAFF_PERMISSION_KEYS)).max(STAFF_PERMISSION_KEYS.length).default([]),
     });
     const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid user data.' });
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid employee details.' });
     const exists = await store.findUserByEmail(parsed.data.email);
-    if (exists) return res.status(409).json({ error: 'Email already exists.' });
-    const created = await store.createUser(parsed.data);
+    if (exists) return res.status(409).json({ error: 'An account with this email already exists.' });
+    const created = await store.createUser({ ...parsed.data, role: 'Staff' });
+    await store.logActivity({ actorId: req.sessionUser!.userId, actorEmail: req.sessionUser!.email, actorRole: req.sessionUser!.role, action: 'CREATE_EMPLOYEE', entity: 'User', entityId: created.id, details: `Created employee ${created.email}` });
     res.status(201).json({ user: sanitizeUser(created) });
   });
 
-  router.patch('/admin/users/:id', requireAdmin, requirePermission('staff'), async (req, res) => {
-    const updated = await store.updateUser(req.params.id, req.body);
+  router.patch('/admin/users/:id', requireLiveAdmin, requireLivePermission('staff'), async (req: AuthenticatedRequest, res) => {
+    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) return res.status(403).json({ error: 'Only an administrator can manage employee accounts.' });
+    const target = await store.findUserById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Employee not found.' });
+    if (target.role === 'Super Admin' || (target.role === 'Admin' && req.sessionUser!.role !== 'Super Admin')) return res.status(403).json({ error: 'You cannot modify this administrator account.' });
+    if (target.id === req.sessionUser!.userId && req.body?.isActive === false) return res.status(400).json({ error: 'You cannot deactivate your own account.' });
+    const schema = z.object({
+      fullName: z.string().trim().min(2).max(100).optional(),
+      permissions: z.array(z.enum(STAFF_PERMISSION_KEYS)).max(STAFF_PERMISSION_KEYS.length).optional(),
+      isActive: z.boolean().optional(),
+      newPassword: z.string().min(8).max(128).optional(),
+    }).strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid employee update.' });
+    if (target.role !== 'Staff' && parsed.data.permissions) return res.status(403).json({ error: 'Only Staff accounts can receive scoped permissions.' });
+    const updated = await store.updateUser(target.id, parsed.data);
+    await store.logActivity({ actorId: req.sessionUser!.userId, actorEmail: req.sessionUser!.email, actorRole: req.sessionUser!.role, action: 'UPDATE_EMPLOYEE', entity: 'User', entityId: target.id, details: `Updated employee ${target.email}` });
     res.json({ user: sanitizeUser(updated) });
   });
 
-  router.delete('/admin/users/:id', requireAdmin, requirePermission('staff'), async (req, res) => {
-    await store.deleteUser(req.params.id);
+  router.delete('/admin/users/:id', requireLiveAdmin, requireLivePermission('staff'), async (req: AuthenticatedRequest, res) => {
+    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) return res.status(403).json({ error: 'Only an administrator can remove employee accounts.' });
+    const target = await store.findUserById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Employee not found.' });
+    if (target.role !== 'Staff') return res.status(403).json({ error: 'Only Staff accounts can be removed here.' });
+    await store.deleteUser(target.id);
     res.json({ ok: true });
   });
 
   // ---------------- CLOUDFLARE R2 MEDIA UPLOAD ----------------
-  router.post('/admin/media/upload', requireAdmin, upload.single('file'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/media/upload', requireLiveAdmin, upload.single('file'), async (req: AuthenticatedRequest, res) => {
     try {
       const file = (req as any).file;
       if (!file) return res.status(400).json({ error: 'No image file provided.' });
@@ -877,7 +944,7 @@ export function createApiRouter() {
     }
   });
 
-  router.post('/admin/media/presign', requireAdmin, async (req, res) => {
+  router.post('/admin/media/presign', requireLiveAdmin, async (req, res) => {
     try {
       const { fileName, mimeType, sizeBytes, folder } = req.body || {};
       const presigned = await createR2PresignedUpload({
@@ -913,7 +980,7 @@ export function createApiRouter() {
     }
   });
 
-  router.delete('/admin/media/:id', requireAdmin, async (req, res) => {
+  router.delete('/admin/media/:id', requireLiveAdmin, async (req, res) => {
     const deleted = await store.deleteMediaAsset(req.params.id);
     if (deleted?.key) {
       await deleteObjectFromR2(deleted.key).catch(() => undefined);
@@ -921,7 +988,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.post('/admin/migrate-import', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/migrate-import', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
     const summary = await store.importData(req.body || {}, req.sessionUser!.email);
     res.json({ ok: true, imported: summary });
   });
