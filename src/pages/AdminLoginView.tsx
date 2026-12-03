@@ -60,7 +60,7 @@ export const AdminLoginView: React.FC = () => {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
-          <Logo storeName={siteSettings.storeName} darkText />
+          <Logo logoType={siteSettings.logoType} logoImageUrl={siteSettings.logoImageUrl} storeName={siteSettings.storeName} darkText />
           <button
             type="button"
             onClick={() => setCurrentView('home', '/')}
