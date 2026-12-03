@@ -946,7 +946,7 @@ export function createApiRouter() {
       const file = (req as any).file;
       if (!file) return res.status(400).json({ error: 'No image file provided.' });
       const folder = String(req.body?.folder || 'products');
-      const requiredPermission = folder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(folder) ? 'cms' : 'products';
+      const requiredPermission = folder === 'branding' ? 'settings' : folder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(folder) ? 'cms' : 'products';
       if (req.sessionUser?.role === 'Staff' && !(req.sessionUser.permissions || []).includes(requiredPermission)) {
         return res.status(403).json({ error: `Permission '${requiredPermission}' is required to upload into this folder.` });
       }
@@ -976,7 +976,7 @@ export function createApiRouter() {
     try {
       const { fileName, mimeType, sizeBytes, folder } = req.body || {};
       const uploadFolder = String(folder || 'products');
-      const requiredPermission = uploadFolder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(uploadFolder) ? 'cms' : 'products';
+      const requiredPermission = uploadFolder === 'branding' ? 'settings' : uploadFolder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(uploadFolder) ? 'cms' : 'products';
       if (req.sessionUser?.role === 'Staff' && !(req.sessionUser.permissions || []).includes(requiredPermission)) {
         return res.status(403).json({ error: `Permission '${requiredPermission}' is required to upload into this folder.` });
       }
