@@ -6,57 +6,100 @@ type PolicySection = { title: string; body: string[] };
 
 const privacySections: PolicySection[] = [
   {
-    title: '1. Information we collect',
+    title: '1. Introduction and our privacy commitment',
     body: [
-      'When you create an account, place an order or contact our team, we may collect details such as your name, email address, phone number, delivery address and the information you choose to provide.',
-      'We also receive order details, items purchased, order status and customer support messages so we can process and assist with your shopping requests.',
+      'Pak-Tajarat (“we”, “our” or “us”) respects the privacy of people who visit our website, create an account or place an order. This Privacy Policy explains, in straightforward language, what information may be handled through our online store and how it is used.',
+      'Our guiding rule is simple: customer information is used to manage purchases, deliver orders and provide support related to those purchases. We do not sell customer personal information, rent customer lists or use order contact details for unrelated advertising or marketing.',
+      'This policy applies to information collected through the Pak-Tajarat website and through communications you make with us about the store or an order.'
     ],
   },
   {
-    title: '2. How we use your information',
+    title: '2. Information we may collect',
     body: [
-      'We use your personal information only for purposes directly related to your purchase: confirming and processing your order, contacting you about that order, preparing the parcel, arranging delivery and handling order-related support or returns.',
-      'We do not use customer contact details for unrelated advertising or marketing. We do not sell, rent or trade customer personal information.',
+      'Account and contact details: depending on the features you use, this may include your name, email address, phone number and account login details. We do not need your account password to discuss an order with you, and our support team will never ask you to disclose it.',
+      'Order and delivery details: when you place an order, we may handle the products selected, quantities, order total, delivery address, recipient name, contact number, delivery instructions, order status and related correspondence. These details help us confirm and fulfil your purchase.',
+      'Payment-related information: the payment method selected and the status or reference of a transaction may be recorded for order administration. If an online payment option is offered and you choose it, the payment provider may collect the payment details needed to process that transaction. We do not ask customers to send full card numbers, PINs or one-time passwords to us through chat or email.',
+      'Messages and support information: if you contact us about an order, return, refund or website issue, we may keep the details you provide so we can understand and respond to your request.',
+      'Basic technical information: when you browse the website, your browser or device may provide limited technical information such as browser type, device type, approximate usage events, IP address or essential session data. The information available depends on the website features and settings in use.'
     ],
   },
   {
-    title: '3. Payments and delivery partners',
+    title: '3. How information is collected',
     body: [
-      'Your name, delivery address and phone number may be given to the courier company only when needed to deliver your parcel. If you choose an online payment method, the minimum information required to process that payment may be handled by the payment provider.',
-      'We do not share customer data with other sellers, advertisers, marketing companies or unrelated third parties. We do not disclose it for anyone else’s independent use. Pak-Tajarat does not ask you to share your account password or one-time verification codes with our support team.',
+      'Most customer information is provided directly by you when you register, enter checkout details, submit an order, update your account or contact customer support.',
+      'Some information is generated as part of normal store operation, such as an order number, payment status, session information or website security logs. A courier or payment provider may separately process the details required to complete the service you selected.',
+      'Please provide accurate and current contact and delivery details. Incorrect information can cause order confirmation or delivery problems.'
     ],
   },
   {
-    title: '4. Cookies and device information',
+    title: '4. Why we use your information',
     body: [
-      'Our website may use cookies or similar browser storage to support essential functions such as keeping your cart, remembering preferences, maintaining sessions and understanding basic site performance.',
-      'You can manage cookies through your browser settings. Disabling some storage may affect features that depend on it.',
+      'We use customer information for the purposes connected with your shopping request: to create and manage your account, confirm an order, check order details, prepare the parcel, arrange delivery, communicate delivery updates and provide customer support.',
+      'We may also use relevant order information to handle cancellations, returns, refunds, complaints, payment disputes, suspected fraud, website security and records that we are required to maintain under applicable law.',
+      'We do not use your phone number or email address for unrelated promotional campaigns, sell customer profiles, or build advertising lists from order information. If this practice changes in the future, we will update this policy and seek any consent required before doing so.'
     ],
   },
   {
-    title: '5. Sharing and protecting information',
+    title: '5. When information may be shared',
     body: [
-      'Customer information is kept for order processing, delivery, after-sales support and any record-keeping required by law. It is not shared with other customers, sellers or unrelated businesses. The only external disclosures are the minimum details required by the courier to deliver your parcel and, if you select online payment, the payment provider to complete that transaction.',
-      'We use reasonable technical and organisational safeguards to protect customer information against unauthorised access, use or disclosure. Access should be limited to people who need the information to fulfil the order. No website or online transmission can be guaranteed to be completely secure.',
+      'Courier and delivery: to deliver an order, we may provide the courier company with only the details reasonably needed for delivery, such as the recipient name, delivery address, phone number and parcel or tracking reference. A courier uses those details to complete the delivery and its related service.',
+      'Online payment processing: if you choose an online payment method, the payment provider may receive the payment information necessary to authorise and complete the transaction. The provider handles that information under its own privacy and security terms.',
+      'Legal and safety requirements: we may disclose relevant information if we are legally required to do so by a valid legal process or an authorised government or regulatory request, or where disclosure is reasonably necessary to address fraud, protect the security of the store or protect people’s rights.',
+      'Apart from these limited situations, we do not share customer personal information with other sellers, advertisers, marketing agencies, data brokers or unrelated businesses for their own use. We do not sell or rent customer personal information.'
     ],
   },
   {
-    title: '6. Your choices and requests',
+    title: '6. Cookies, sessions and website preferences',
     body: [
-      'You may review or update available account details through your account, where those controls are provided. You can also contact us to ask about access, correction or deletion of personal information, subject to records we may need to retain for orders, security or legal obligations.',
+      'The website may use cookies or similar browser storage to keep essential features working. These may help maintain a signed-in session, remember cart contents, support checkout, protect the website and remember basic preferences.',
+      'You can usually view, restrict or clear cookies through your browser settings. If you block essential storage, some features—such as account access, the shopping cart or checkout—may not work as expected.',
+      'This policy does not promise that every optional analytics or advertising technology is in use. If additional tools are introduced that materially change how personal information is collected or shared, this policy should be updated accordingly.'
     ],
   },
   {
-    title: '7. Children and external websites',
+    title: '7. How long information is kept',
     body: [
-      'The store is intended for people able to make purchases under applicable law. Parents or guardians should contact us if they believe a child has submitted personal information.',
-      'Links to third-party websites are provided for convenience. Their privacy practices are governed by their own policies, not this policy.',
+      'We keep personal information only for as long as it is reasonably needed for the purposes described in this policy, including completing an order, delivery, customer support, returns or refunds, resolving a dispute, maintaining security and meeting applicable record-keeping requirements.',
+      'When information is no longer needed for those purposes, it should be securely deleted or de-identified where reasonably practicable. Some transaction or order records may need to be retained for a longer period where the law requires it or where they are needed to resolve an outstanding matter.'
     ],
   },
   {
-    title: '8. Changes to this policy',
+    title: '8. Keeping information secure',
     body: [
-      'We may update this Privacy Policy when our services or practices change. The latest version will be published on this page with its updated date.',
+      'We take reasonable steps intended to protect customer information against unauthorised access, loss, misuse or disclosure. Access to order details should be limited to people who need them to process the order or provide related support.',
+      'No website, device or internet transmission can be guaranteed to be completely secure. You can help protect your account by choosing a strong password, keeping it private, signing out on shared devices and never sharing verification codes with anyone.'
+    ],
+  },
+  {
+    title: '9. Your privacy choices and requests',
+    body: [
+      'You may update account or delivery details through the available account features, or contact us if information is incorrect. You may also ask us what personal information we hold about you, request correction, or request deletion where we are able to do so.',
+      'A deletion request may not apply to records that must be retained for an order, an unresolved return or refund, security reasons or a legal obligation. If we cannot fulfil a request in full, we will explain the reason where appropriate.',
+      'For any privacy request, please use the Contact page on Pak-Tajarat and include enough information for us to identify the relevant account or order. Do not send your password, card PIN or one-time verification code.'
+    ],
+  },
+  {
+    title: '10. Children’s information',
+    body: [
+      'Our store is intended for people who can make purchases under the laws that apply to them. We do not knowingly seek personal information from children who are not legally able to place an order. A parent or legal guardian who believes a child has provided information to us may contact us and request that we review it.'
+    ],
+  },
+  {
+    title: '11. Links to other websites',
+    body: [
+      'The store may contain links to websites or services operated by other organisations. When you follow an external link, that organisation’s own privacy policy and terms apply. We are not responsible for the privacy, security or content practices of websites that we do not operate.'
+    ],
+  },
+  {
+    title: '12. Updates to this Privacy Policy',
+    body: [
+      'We may revise this policy if the store, its features or applicable requirements change. The current version will be published on this page, together with the date it was last updated. Please review this page occasionally so you understand the policy that applies when you use the store.'
+    ],
+  },
+  {
+    title: '13. Contact us about privacy',
+    body: [
+      'If you have a question, concern or request about personal information, please contact the Pak-Tajarat team through the Contact page on our website. For faster assistance, mention the order number if your question relates to a particular purchase, but do not include passwords or sensitive payment credentials.'
     ],
   },
 ];
@@ -142,7 +185,6 @@ const PolicyPage: React.FC<{ kind: 'privacy' | 'terms'; title: string; intro: st
 }) => {
   const { staticPages, setCurrentView, siteSettings } = useStore();
   const page = staticPages.find((item) => item.slug === kind);
-  const customContent = page?.content?.trim();
   const storeName = siteSettings.storeName || 'Pak-Tajarat';
   const Icon = kind === 'privacy' ? LockKeyhole : FileText;
 
