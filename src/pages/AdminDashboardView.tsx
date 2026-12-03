@@ -29,7 +29,8 @@ type AdminSection =
   | 'marketing'
   | 'website'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'account';
 
 export const AdminDashboardView: React.FC = () => {
   const { currentUser, logout, setCurrentView, refreshStorefront, notify, siteSettings } = useStore();
@@ -54,17 +55,27 @@ export const AdminDashboardView: React.FC = () => {
     loadOverview();
   }, [loadOverview]);
 
-  const navItems: Array<{ id: AdminSection; label: string; icon: any }> = [
-    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'products', label: 'Products & Categories', icon: Package },
-    { id: 'orders', label: 'Order Management', icon: ShoppingCart },
-    { id: 'inventory', label: 'Inventory & Stock', icon: Boxes },
-    { id: 'customers', label: 'Customers', icon: Users },
-    { id: 'marketing', label: 'Marketing & Coupons', icon: Megaphone },
-    { id: 'website', label: 'Website & Content', icon: Globe },
-    { id: 'reports', label: 'Reports & Export', icon: BarChart3 },
-    { id: 'settings', label: 'System & Staff', icon: Settings },
+  const fullAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
+  const hasAccess = (permission: string) => fullAdmin || Boolean(currentUser?.permissions?.includes(permission));
+  const navItems: Array<{ id: AdminSection; label: string; icon: any; visible: boolean }> = [
+    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, visible: true },
+    { id: 'products', label: 'Products & Categories', icon: Package, visible: hasAccess('products') },
+    { id: 'orders', label: 'Order Management', icon: ShoppingCart, visible: hasAccess('orders') },
+    { id: 'inventory', label: 'Inventory & Stock', icon: Boxes, visible: hasAccess('inventory') },
+    { id: 'customers', label: 'Customers', icon: Users, visible: hasAccess('customers') },
+    { id: 'marketing', label: 'Marketing & Coupons', icon: Megaphone, visible: hasAccess('marketing') },
+    { id: 'website', label: 'Website & Content', icon: Globe, visible: hasAccess('cms') || hasAccess('blogs') },
+    { id: 'reports', label: 'Reports & Export', icon: BarChart3, visible: hasAccess('reports') },
+    { id: 'settings', label: 'System & Staff', icon: Settings, visible: hasAccess('settings') || fullAdmin },
+    { id: 'account', label: 'My Account', icon: Settings, visible: true },
   ];
+  const visibleNavItems = navItems.filter((item) => item.visible);
+
+  useEffect(() => {
+    if (!visibleNavItems.some((item) => item.id === activeTab)) {
+      setActiveTab(visibleNavItems[0]?.id || 'account');
+    }
+  }, [currentUser?.role, currentUser?.permissions, activeTab]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col lg:flex-row">
@@ -78,7 +89,7 @@ export const AdminDashboardView: React.FC = () => {
         </div>
 
         <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -123,7 +134,7 @@ export const AdminDashboardView: React.FC = () => {
       <main className="flex-1 min-w-0 flex flex-col">
         <header className="h-16 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-6 flex items-center justify-between">
           <h1 className="font-display font-extrabold text-lg text-slate-900 dark:text-white">
-            {navItems.find((n) => n.id === activeTab)?.label}
+            {visibleNavItems.find((n) => n.id === activeTab)?.label || 'My Account'}
           </h1>
           <div className="flex items-center gap-3 text-xs">
             <button
@@ -151,6 +162,7 @@ export const AdminDashboardView: React.FC = () => {
             <AdminOperationsTab
               section={activeTab as any}
               data={adminData}
+              currentUser={currentUser}
               onRefresh={loadOverview}
               notify={notify}
             />
