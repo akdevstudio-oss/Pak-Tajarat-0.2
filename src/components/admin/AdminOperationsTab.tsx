@@ -783,13 +783,13 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             type="button"
             onClick={() =>
               exportCsv('pak-tajarat-inventory.csv', [
-                ['SKU', 'Name', 'Category', 'Sale Price', 'Cost Price', 'Stock', 'Sold'],
+                ['SKU', 'Name', 'Category', 'Sale Price', ...(fullAdmin ? ['Cost Price'] : []), 'Stock', 'Sold'],
                 ...products.map((p: any) => [
                   p.sku,
                   p.name,
                   p.category,
                   String(p.price),
-                  String(p.costPrice || 0),
+                  ...(fullAdmin ? [String(p.costPrice || 0)] : []),
                   String(p.stock),
                   String(p.salesCount || 0),
                 ]),
