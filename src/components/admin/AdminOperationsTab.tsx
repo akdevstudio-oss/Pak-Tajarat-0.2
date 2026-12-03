@@ -45,6 +45,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   const [blogContent, setBlogContent] = useState('');
   const [blogCoverImage, setBlogCoverImage] = useState('');
   const [blogUploading, setBlogUploading] = useState(false);
+  const [brandingUploading, setBrandingUploading] = useState<'logo' | 'favicon' | null>(null);
 
   // Staff RBAC form state
   const [staffName, setStaffName] = useState('');
@@ -95,6 +96,43 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const uploadBrandAsset = async (kind: 'logo' | 'favicon', file: File) => {
+    if (!file.type.startsWith('image/')) {
+      notify('Invalid file', 'Please choose an image file.', 'warning');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      notify('Image too large', 'Please choose an image under 5 MB.', 'warning');
+      return;
+    }
+    setBrandingUploading(kind);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('folder', 'branding');
+      formData.append('altText', kind === 'logo' ? 'Pak-Tajarat store logo' : 'Pak-Tajarat browser favicon');
+      const uploaded = await apiRequest<{ asset: { url: string }; storageProvider: string }>(
+        '/api/admin/media/upload',
+        { method: 'POST', body: formData }
+      );
+      setSettingsDraft((prev: any) => ({
+        ...prev,
+        ...(kind === 'logo'
+          ? { logoType: 'image', logoImageUrl: uploaded.asset.url }
+          : { faviconUrl: uploaded.asset.url }),
+      }));
+      notify(
+        kind === 'logo' ? 'Logo uploaded' : 'Favicon uploaded',
+        'Image uploaded. Select Save Store Settings to publish it on the website.',
+        'success'
+      );
+    } catch (err: any) {
+      notify('Upload failed', err?.message || 'Could not upload branding image.', 'warning');
+    } finally {
+      setBrandingUploading(null);
+    }
   };
 
   if (section === 'account') {
@@ -845,6 +883,71 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
         className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-4"
       >
         <h3 className="font-display font-bold text-base">General, Shipping & Hero Settings</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 p-4 space-y-3">
+            <div>
+              <h4 className="font-bold text-sm">Store Logo</h4>
+              <p className="text-[11px] text-slate-500 mt-1">Upload the logo shown in the website header, footer and admin area.</p>
+            </div>
+            <div className="h-24 rounded-xl bg-slate-50 dark:bg-zinc-950 flex items-center justify-center p-3">
+              {settingsDraft.logoImageUrl ? (
+                <img src={settingsDraft.logoImageUrl} alt="Store logo preview" className="max-h-16 max-w-full object-contain" />
+              ) : (
+                <span className="text-xs text-slate-400">Default Pak-Tajarat logo</span>
+              )}
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0F9D58] px-4 py-2.5 text-xs font-bold text-white">
+              <Upload className="w-4 h-4" />
+              {brandingUploading === 'logo' ? 'Uploading logo…' : 'Upload Logo'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                disabled={brandingUploading !== null}
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void uploadBrandAsset('logo', file);
+                }}
+              />
+            </label>
+            {settingsDraft.logoImageUrl && (
+              <button type="button" onClick={() => setSettingsDraft({ ...settingsDraft, logoType: 'vector', logoImageUrl: '' })} className="ml-2 text-xs font-semibold text-rose-500 hover:underline">
+                Use default logo
+              </button>
+            )}
+          </div>
+          <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 p-4 space-y-3">
+            <div>
+              <h4 className="font-bold text-sm">Browser Tab Icon (Favicon)</h4>
+              <p className="text-[11px] text-slate-500 mt-1">Upload a square PNG, WebP, SVG or ICO icon for browser tabs and bookmarks.</p>
+            </div>
+            <div className="h-24 rounded-xl bg-slate-50 dark:bg-zinc-950 flex items-center justify-center p-3">
+              <img src={settingsDraft.faviconUrl || '/favicon.svg'} alt="Favicon preview" className="h-12 w-12 object-contain" />
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0F9D58] px-4 py-2.5 text-xs font-bold text-white">
+              <Upload className="w-4 h-4" />
+              {brandingUploading === 'favicon' ? 'Uploading favicon…' : 'Upload Favicon'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,.ico"
+                disabled={brandingUploading !== null}
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void uploadBrandAsset('favicon', file);
+                }}
+              />
+            </label>
+            {settingsDraft.faviconUrl && settingsDraft.faviconUrl !== '/favicon.svg' && (
+              <button type="button" onClick={() => setSettingsDraft({ ...settingsDraft, faviconUrl: '/favicon.svg' })} className="ml-2 text-xs font-semibold text-rose-500 hover:underline">
+                Restore default icon
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-500">After uploading, click “Save Store Settings” below. The new branding is then stored with your website settings.</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-500 mb-1">Store Name</label>
