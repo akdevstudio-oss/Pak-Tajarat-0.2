@@ -4,11 +4,13 @@ import { apiRequest } from '../../services/api';
 
 interface AdminProductsTabProps {
   data: any;
+  currentUser?: any;
   onRefresh: () => Promise<void>;
   notify: (title: string, msg: string, type?: 'info' | 'success' | 'warning') => void;
 }
 
-export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, onRefresh, notify }) => {
+export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, currentUser, onRefresh, notify }) => {
+  const canViewCostPrice = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
   const [subTab, setSubTab] = useState<'products' | 'categories' | 'brands' | 'reviews'>('products');
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -294,6 +296,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, onRefr
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm tabular-nums"
                   />
                 </div>
+                {canViewCostPrice && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 mb-1">Cost Price (Admin Only)</label>
                   <input
@@ -304,6 +307,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, onRefr
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm tabular-nums"
                   />
                 </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 mb-1">Stock Quantity *</label>
                   <input
@@ -424,7 +428,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, onRefr
                     <th className="p-3.5 text-left">Product</th>
                     <th className="p-3.5 text-left">Category</th>
                     <th className="p-3.5 text-right">Sale Price</th>
-                    <th className="p-3.5 text-right">Cost</th>
+                    {canViewCostPrice && <th className="p-3.5 text-right">Cost</th>}
                     <th className="p-3.5 text-right">Stock</th>
                     <th className="p-3.5 text-center">Status</th>
                     <th className="p-3.5 text-right">Actions</th>
@@ -448,9 +452,11 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ data, onRefr
                       <td className="p-3.5 text-right font-bold tabular-nums">
                         Rs. {Number(p.price).toLocaleString()}
                       </td>
+                      {canViewCostPrice && (
                       <td className="p-3.5 text-right text-slate-500 tabular-nums">
                         Rs. {Number(p.costPrice || 0).toLocaleString()}
                       </td>
+                      )}
                       <td className="p-3.5 text-right font-bold tabular-nums">{p.stock}</td>
                       <td className="p-3.5 text-center">
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-[#0F9D58] font-semibold">
