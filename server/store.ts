@@ -293,11 +293,17 @@ export const store = {
       delete safePatch.newPassword;
     }
     if (isMongoConnected()) {
+      if (safePatch.passwordHash) {
+        const current = await UserModel.findById(id).select('sessionVersion').lean();
+        if (!current) return null;
+        safePatch.sessionVersion = Number((current as any).sessionVersion || 0) + 1;
+      }
       const doc = await UserModel.findByIdAndUpdate(id, { $set: safePatch }, { new: true });
       return doc ? docToObj(doc) : null;
     }
     const idx = memory.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
+    if (safePatch.passwordHash) safePatch.sessionVersion = Number(memory.users[idx].sessionVersion || 0) + 1;
     memory.users[idx] = { ...memory.users[idx], ...safePatch, updatedAt: new Date().toISOString() };
     return memory.users[idx];
   },
