@@ -21,7 +21,7 @@ export const Logo: React.FC<LogoProps> = ({
         <img
           src={logoImageUrl}
           alt={storeName}
-          className="h-8 w-8 rounded-lg object-contain"
+          className={compact ? 'h-7 max-w-[130px] w-auto object-contain' : 'h-9 max-w-[190px] w-auto object-contain'}
           referrerPolicy="no-referrer"
         />
       ) : (
@@ -40,7 +40,7 @@ export const Logo: React.FC<LogoProps> = ({
           </svg>
         </span>
       )}
-      {!compact && (
+      {!compact && logoType !== 'image' && (
         <span
           className={`font-display text-[19px] font-extrabold tracking-tight ${
             darkText ? 'text-white' : 'text-slate-900 dark:text-white'
