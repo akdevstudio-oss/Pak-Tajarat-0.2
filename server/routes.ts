@@ -188,6 +188,7 @@ export function createApiRouter() {
         fullName: user.fullName,
         role: user.role,
         permissions: user.permissions || [],
+        sessionVersion: user.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       res.json({ user: sanitizeUser(user), token });
@@ -351,6 +352,7 @@ export function createApiRouter() {
         fullName: user.fullName,
         role: user.role,
         permissions: user.permissions || [],
+        sessionVersion: user.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       await store.logActivity({
