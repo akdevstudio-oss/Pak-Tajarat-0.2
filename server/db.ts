@@ -3,6 +3,10 @@ import mongoose from 'mongoose';
 let mongoConnected = false;
 let lastMongoError: string | null = null;
 
+function getMongoUri(): string | undefined {
+  return process.env.MONGODB_URI?.trim() || process.env.MONGODB_URL?.trim() || undefined;
+}
+
 export async function connectMongoDB(): Promise<boolean> {
   if (mongoose.connection.readyState === 1) {
     mongoConnected = true;
@@ -10,13 +14,11 @@ export async function connectMongoDB(): Promise<boolean> {
     return true;
   }
 
-  // Accept both variable names used in Vercel deployments. MONGODB_URI is canonical;
-  // MONGODB_URL remains supported for existing production environments.
-  const uri = process.env.MONGODB_URI?.trim() || process.env.MONGODB_URL?.trim();
+  const uri = getMongoUri();
   if (!uri) {
     mongoConnected = false;
-    lastMongoError = 'MONGODB_URI is not configured; using in-memory storefront fallback.';
-    console.log('[DB] MONGODB_URI not set. Running with in-memory seeded storefront store.');
+    lastMongoError = 'MONGODB_URI or MONGODB_URL is not configured; using in-memory storefront fallback.';
+    console.log('[DB] MongoDB URI is not set. Running with in-memory seeded storefront store.');
     return false;
   }
 
@@ -45,12 +47,13 @@ export function isMongoConnected(): boolean {
 }
 
 export function getDbStatus() {
+  const connected = isMongoConnected();
   return {
-    provider: isMongoConnected() ? 'mongodb' : 'in-memory-fallback',
-    connected: isMongoConnected(),
-    configured: Boolean(process.env.MONGODB_URI?.trim()),
+    provider: connected ? 'mongodb' : 'in-memory-fallback',
+    connected,
+    configured: Boolean(getMongoUri()),
     dbName: process.env.MONGODB_DB_NAME?.trim() || null,
-    message: isMongoConnected()
+    message: connected
       ? 'MongoDB connected'
       : lastMongoError || 'Using in-memory fallback store',
   };
