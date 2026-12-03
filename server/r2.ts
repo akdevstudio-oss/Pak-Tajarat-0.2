@@ -11,6 +11,8 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/webp',
   'image/svg+xml',
   'image/gif',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
 ]);
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
@@ -56,7 +58,7 @@ function getR2Client(): S3Client {
 
 export function validateUploadMeta(mimeType: string, sizeBytes: number) {
   if (!ALLOWED_MIME_TYPES.has(mimeType.toLowerCase())) {
-    throw new Error('Unsupported file type. Allowed: JPEG, PNG, WebP, GIF, SVG.');
+    throw new Error('Unsupported file type. Allowed: JPEG, PNG, WebP, GIF, SVG and ICO.');
   }
   if (sizeBytes > MAX_FILE_SIZE_BYTES) {
     throw new Error('File too large. Maximum allowed size is 5MB.');
