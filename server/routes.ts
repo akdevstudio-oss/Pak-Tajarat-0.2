@@ -22,7 +22,7 @@ const upload = multer({
 
 function sanitizeUser(user: any) {
   if (!user) return null;
-  const { passwordHash: _p, ...safe } = user;
+  const { passwordHash: _p, sessionVersion: _sessionVersion, ...safe } = user;
   return safe;
 }
 
