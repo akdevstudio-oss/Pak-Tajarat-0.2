@@ -293,7 +293,7 @@ export const store = {
       delete safePatch.newPassword;
     }
     if (isMongoConnected()) {
-      if (safePatch.passwordHash) {
+      if (safePatch.passwordHash || typeof safePatch.isActive === 'boolean') {
         const current = await UserModel.findById(id).select('sessionVersion').lean();
         if (!current) return null;
         safePatch.sessionVersion = Number((current as any).sessionVersion || 0) + 1;
@@ -303,7 +303,7 @@ export const store = {
     }
     const idx = memory.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
-    if (safePatch.passwordHash) safePatch.sessionVersion = Number(memory.users[idx].sessionVersion || 0) + 1;
+    if (safePatch.passwordHash || typeof safePatch.isActive === 'boolean') safePatch.sessionVersion = Number(memory.users[idx].sessionVersion || 0) + 1;
     memory.users[idx] = { ...memory.users[idx], ...safePatch, updatedAt: new Date().toISOString() };
     return memory.users[idx];
   },
