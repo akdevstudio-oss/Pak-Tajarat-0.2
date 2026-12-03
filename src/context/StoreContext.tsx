@@ -403,8 +403,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const iconLinks = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
     iconLinks.forEach((link) => {
       link.href = faviconUrl;
-      if (faviconUrl.toLowerCase().includes('.svg')) link.type = 'image/svg+xml';
-      else if (faviconUrl.toLowerCase().match(/\\.(png|webp)(\\?|$)/)) link.type = 'image/png';
+      const faviconPath = faviconUrl.split('?')[0].toLowerCase();
+      if (faviconPath.endsWith('.svg')) link.type = 'image/svg+xml';
+      else if (faviconPath.endsWith('.png')) link.type = 'image/png';
+      else if (faviconPath.endsWith('.webp')) link.type = 'image/webp';
+      else if (faviconPath.endsWith('.jpg') || faviconPath.endsWith('.jpeg')) link.type = 'image/jpeg';
       else link.type = 'image/x-icon';
     });
   }, [siteSettings.faviconUrl]);
