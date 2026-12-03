@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Image as ImageIcon, KeyRound, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { apiRequest } from '../../services/api';
+import { apiRequest, setInMemoryAuthToken } from '../../services/api';
 
 interface AdminOperationsTabProps {
   section: 'inventory' | 'customers' | 'marketing' | 'website' | 'reports' | 'settings' | 'account';
@@ -112,7 +112,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             e.preventDefault();
             setPasswordSaving(true);
             try {
-              await apiRequest('/api/auth/change-password', {
+              const passwordResult = await apiRequest<{ token?: string }>('/api/auth/change-password', {
                 method: 'POST',
                 body: JSON.stringify({
                   currentPassword: accountCurrentPassword,
@@ -120,6 +120,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
                   confirmPassword: accountConfirmPassword,
                 }),
               });
+              if (passwordResult.token) setInMemoryAuthToken(passwordResult.token);
               setAccountCurrentPassword('');
               setAccountNewPassword('');
               setAccountConfirmPassword('');
