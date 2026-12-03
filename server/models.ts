@@ -31,6 +31,7 @@ const UserSchema = new Schema(
     addresses: { type: [AddressSchema], default: [] },
     wishlist: { type: [String], default: [] },
     isActive: { type: Boolean, default: true },
+    sessionVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
