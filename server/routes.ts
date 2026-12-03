@@ -44,7 +44,12 @@ export function createApiRouter() {
       if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) {
         return res.status(403).json({ error: 'Administrative access is not enabled for this account.' });
       }
-      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [] };
+      if ((user.sessionVersion || 0) !== (req.sessionUser.sessionVersion || 0)) {
+        clearSessionCookie(res);
+        return res.status(401).json({ error: 'Your session expired after a security update. Please sign in again.' });
+      }
+      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [],
+        sessionVersion: user.sessionVersion || 0, sessionVersion: user.sessionVersion || 0 };
       next();
     } catch (err) { next(err); }
   };
@@ -57,7 +62,11 @@ export function createApiRouter() {
         clearSessionCookie(res);
         return res.status(401).json({ error: 'This admin account is inactive or no longer exists. Please sign in again.' });
       }
-      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [] };
+      if ((user.sessionVersion || 0) !== (req.sessionUser.sessionVersion || 0)) {
+        clearSessionCookie(res);
+        return res.status(401).json({ error: 'Your session expired after a security update. Please sign in again.' });
+      }
+      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [], sessionVersion: user.sessionVersion || 0 };
       if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) return res.status(403).json({ error: 'Administrative access is not enabled for this account.' });
       if (user.role === 'Admin' || user.role === 'Super Admin' || (user.permissions || []).includes(permission)) return next();
       return res.status(403).json({ error: `Permission '${permission}' is required.` });
@@ -197,8 +206,9 @@ export function createApiRouter() {
     const user = await store.findUserById(req.sessionUser!.userId);
     if (!user || user.isActive === false) return res.status(401).json({ error: 'Account is unavailable. Please sign in again.' });
     if (!verifyPassword(parsed.data.currentPassword, user.passwordHash)) return res.status(400).json({ error: 'Current password is incorrect.' });
-    await store.updateUser(user.id, { newPassword: parsed.data.newPassword });
-    const token = createSessionToken({ userId: user.id, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [] });
+    const updatedUser = await store.updateUser(user.id, { newPassword: parsed.data.newPassword });
+    if (!updatedUser) return res.status(500).json({ error: 'Could not save the new password.' });
+    const token = createSessionToken({ userId: updatedUser.id, email: updatedUser.email, fullName: updatedUser.fullName, role: updatedUser.role, permissions: updatedUser.permissions || [], sessionVersion: updatedUser.sessionVersion || 0 });
     setSessionCookie(res, token);
     await store.logActivity({ actorId: user.id, actorEmail: user.email, actorRole: user.role, action: 'CHANGE_PASSWORD', entity: 'Auth', details: 'Account password changed by account owner.' });
     res.json({ ok: true, token });
@@ -298,6 +308,7 @@ export function createApiRouter() {
         fullName: adminUser.fullName,
         role: adminUser.role,
         permissions: adminUser.permissions || [],
+        sessionVersion: adminUser.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       await store.logActivity({
@@ -993,15 +1004,23 @@ export function createApiRouter() {
     }
   });
 
-  router.delete('/admin/media/:id', requireLiveAdmin, async (req, res) => {
-    const deleted = await store.deleteMediaAsset(req.params.id);
-    if (deleted?.key) {
-      await deleteObjectFromR2(deleted.key).catch(() => undefined);
+  router.delete('/admin/media/:id', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
+    const assets = await store.listMediaAssets();
+    const target = assets.find((asset: any) => asset.id === req.params.id);
+    if (!target) return res.status(404).json({ error: 'Media asset not found.' });
+    const requiredPermission = target.folder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(target.folder) ? 'cms' : 'products';
+    if (req.sessionUser!.role === 'Staff' && !(req.sessionUser!.permissions || []).includes(requiredPermission)) {
+      return res.status(403).json({ error: 'You do not have permission to delete this media asset.' });
     }
+    const deleted = await store.deleteMediaAsset(req.params.id);
+    if (deleted?.key) await deleteObjectFromR2(deleted.key).catch(() => undefined);
     res.json({ ok: true });
   });
 
   router.post('/admin/migrate-import', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
+    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) {
+      return res.status(403).json({ error: 'Only an administrator can import legacy data.' });
+    }
     const summary = await store.importData(req.body || {}, req.sessionUser!.email);
     res.json({ ok: true, imported: summary });
   });
