@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Plus, Trash2 } from 'lucide-react';
+import { Download, Image as ImageIcon, Plus, Trash2, Upload } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 
 interface AdminOperationsTabProps {
@@ -41,6 +41,8 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   const [blogTitle, setBlogTitle] = useState('');
   const [blogExcerpt, setBlogExcerpt] = useState('');
   const [blogContent, setBlogContent] = useState('');
+  const [blogCoverImage, setBlogCoverImage] = useState('');
+  const [blogUploading, setBlogUploading] = useState(false);
 
   // Staff RBAC form state
   const [staffName, setStaffName] = useState('');
@@ -526,6 +528,66 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
               placeholder="Short Excerpt"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-xs"
             />
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-500">Blog Thumbnail / Cover Image</label>
+              <label className="flex items-center justify-center gap-2 w-full min-h-24 rounded-xl border-2 border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 cursor-pointer hover:border-[#0F9D58] transition-colors">
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-300">
+                  <Upload className="w-4 h-4" /> {blogUploading ? 'Uploading thumbnail…' : 'Choose thumbnail image'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={blogUploading}
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (!file.type.startsWith('image/')) {
+                      notify('Invalid file', 'Please choose an image file.', 'warning');
+                      return;
+                    }
+                    if (file.size > 5 * 1024 * 1024) {
+                      notify('Image too large', 'Please choose an image under 5 MB.', 'warning');
+                      return;
+                    }
+                    setBlogUploading(true);
+                    try {
+                      const formData = new FormData();
+                      formData.append('file', file);
+                      formData.append('folder', 'blogs');
+                      formData.append('altText', blogTitle || 'Pak-Tajarat blog thumbnail');
+                      const uploaded = await apiRequest<{ asset: { url: string }; storageProvider: string }>(
+                        '/api/admin/media/upload',
+                        { method: 'POST', body: formData }
+                      );
+                      setBlogCoverImage(uploaded.asset.url);
+                      notify('Thumbnail uploaded', `Image stored via ${uploaded.storageProvider}.`, 'success');
+                    } catch (err: any) {
+                      notify('Upload failed', err?.message || 'Could not upload blog thumbnail.', 'warning');
+                    } finally {
+                      setBlogUploading(false);
+                    }
+                  }}
+                />
+              </label>
+              {blogCoverImage ? (
+                <div className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-700">
+                  <img src={blogCoverImage} alt="Blog thumbnail preview" className="w-full h-44 object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setBlogCoverImage('')}
+                    className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-black/70 text-white text-xs font-bold"
+                  >
+                    Remove image
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                  <ImageIcon className="w-4 h-4" /> Upload a landscape image for the blog card and article cover
+                </div>
+              )}
+            </div>
             <textarea
               rows={4}
               value={blogContent}
@@ -535,6 +597,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             />
             <button
               type="button"
+              disabled={blogUploading}
               onClick={async () => {
                 if (!blogTitle.trim() || !blogContent.trim()) return;
                 await apiRequest('/api/admin/blogs', {
@@ -543,20 +606,58 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
                     title: blogTitle,
                     excerpt: blogExcerpt,
                     content: blogContent,
-                    coverImage: '/assets/products/hero-electronics.jpg',
+                    coverImage: blogCoverImage,
                     isPublished: true,
                   }),
                 });
                 setBlogTitle('');
                 setBlogExcerpt('');
                 setBlogContent('');
+                setBlogCoverImage('');
                 await onRefresh();
                 notify('Published', 'Blog article published.', 'success');
               }}
               className="px-4 py-2 rounded-xl bg-[#0F9D58] text-white text-xs font-bold"
             >
-              Publish Post ({blogs.length})
+              {blogUploading ? 'Uploading…' : `Publish Post (${blogs.length})`}
             </button>
+            <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+              <h4 className="text-xs font-bold">Published Articles ({blogs.length})</h4>
+              {blogs.length === 0 ? (
+                <p className="text-xs text-slate-500">No blog posts yet. Your published posts will appear here.</p>
+              ) : (
+                blogs.map((post: any) => (
+                  <div key={post.id} className="flex items-center gap-3 p-2 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-100 dark:border-zinc-800">
+                    <img
+                      src={post.coverImage || '/assets/products/hero-electronics.jpg'}
+                      alt={post.title}
+                      className="w-16 h-12 rounded-lg object-cover shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold truncate">{post.title}</div>
+                      <div className="text-[10px] text-slate-500">{post.isPublished === false ? 'Draft' : 'Published'}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete "${post.title}"?`)) return;
+                        try {
+                          await apiRequest(`/api/admin/blogs/${post.id}`, { method: 'DELETE' });
+                          await onRefresh();
+                          notify('Blog deleted', 'Article removed.', 'success');
+                        } catch (err: any) {
+                          notify('Delete failed', err?.message || 'Could not delete article.', 'warning');
+                        }
+                      }}
+                      className="p-2 text-slate-400 hover:text-rose-500"
+                      aria-label={`Delete ${post.title}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </div>
