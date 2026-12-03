@@ -948,7 +948,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
                 ))}
               </div>
             </div>
-            <button type="submit" disabled={staffPassword.length < 8 || staffPermissions.length === 0} className="px-4 py-2.5 rounded-xl bg-[#0F9D58] disabled:opacity-50 text-white font-bold">
+            <button type="submit" disabled={staffPassword.length < 8} className="px-4 py-2.5 rounded-xl bg-[#0F9D58] disabled:opacity-50 text-white font-bold">
               Create Employee Login
             </button>
           </form>
