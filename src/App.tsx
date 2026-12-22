@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { Bell, X } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { reportClientError } from './services/errorReporter';
 import { Header } from './components/Header';
@@ -235,6 +236,7 @@ export default function App() {
       <ErrorBoundary>
         <AppContent />
       </ErrorBoundary>
+      <Analytics />
     </StoreProvider>
   );
 }
