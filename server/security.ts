@@ -50,6 +50,8 @@ export interface TrafficLogRecord {
 export interface DevConfigRecord {
   email: string;
   passwordHash: string;
+  panelManaged?: boolean;
+  setupCompletedAt?: string | null;
   maintenanceMode: boolean;
   registrationLocked: boolean;
   strictRateLimit: boolean;
@@ -89,6 +91,8 @@ const devState = {
   config: {
     email: '',
     passwordHash: '',
+    panelManaged: false,
+    setupCompletedAt: null,
     maintenanceMode: false,
     registrationLocked: false,
     strictRateLimit: true,
@@ -194,21 +198,25 @@ export function parseUserAgent(ua: string): { device: string; browser: string } 
 export function getEnvDevCredentials() {
   const email = (process.env.PAK_TAJARAT_DEV_EMAIL?.trim() || '').toLowerCase();
   const password = process.env.PAK_TAJARAT_DEV_PASSWORD?.trim() || '';
+  const forceReset = String(process.env.PAK_TAJARAT_DEV_FORCE_RESET || '').toLowerCase() === 'true';
   return {
     email,
     password,
     envConfigured: Boolean(password),
+    forceReset,
   };
 }
 
-export async function getDevConfig(): Promise<DevConfigRecord> {
-  if (isMongoConnected() && !devState.configLoadedFromMongo) {
+export async function getDevConfig(forceFresh = false): Promise<DevConfigRecord> {
+  if (isMongoConnected() && (forceFresh || !devState.configLoadedFromMongo)) {
     try {
       const doc = await DevConfigModel.findOne({ key: 'developer' }).lean();
       if (doc) {
         devState.config = {
           email: String(doc.email || ''),
           passwordHash: String(doc.passwordHash || ''),
+          panelManaged: Boolean(doc.panelManaged),
+          setupCompletedAt: doc.setupCompletedAt instanceof Date ? doc.setupCompletedAt.toISOString() : null,
           maintenanceMode: Boolean(doc.maintenanceMode),
           registrationLocked: Boolean(doc.registrationLocked),
           strictRateLimit: doc.strictRateLimit !== false,
@@ -223,11 +231,16 @@ export async function getDevConfig(): Promise<DevConfigRecord> {
   return devState.config;
 }
 
-export async function saveDevConfig(patch: Partial<DevConfigRecord> & { newPassword?: string }): Promise<DevConfigRecord> {
-  const current = await getDevConfig();
+export async function saveDevConfig(
+  patch: Partial<DevConfigRecord> & { newPassword?: string }
+): Promise<DevConfigRecord> {
+  const current = await getDevConfig(true);
   const next: DevConfigRecord = {
     email: patch.email !== undefined ? patch.email.trim().toLowerCase() : current.email,
     passwordHash: patch.newPassword ? hashPassword(patch.newPassword) : patch.passwordHash ?? current.passwordHash,
+    panelManaged: patch.panelManaged !== undefined ? Boolean(patch.panelManaged) : current.panelManaged,
+    setupCompletedAt:
+      patch.setupCompletedAt !== undefined ? patch.setupCompletedAt : current.setupCompletedAt || null,
     maintenanceMode: patch.maintenanceMode !== undefined ? Boolean(patch.maintenanceMode) : current.maintenanceMode,
     registrationLocked: patch.registrationLocked !== undefined ? Boolean(patch.registrationLocked) : current.registrationLocked,
     strictRateLimit: patch.strictRateLimit !== undefined ? Boolean(patch.strictRateLimit) : current.strictRateLimit,
@@ -243,6 +256,8 @@ export async function saveDevConfig(patch: Partial<DevConfigRecord> & { newPassw
           $set: {
             email: next.email,
             passwordHash: next.passwordHash,
+            panelManaged: Boolean(next.panelManaged),
+            setupCompletedAt: next.setupCompletedAt ? new Date(next.setupCompletedAt) : null,
             maintenanceMode: next.maintenanceMode,
             registrationLocked: next.registrationLocked,
             strictRateLimit: next.strictRateLimit,
@@ -258,26 +273,181 @@ export async function saveDevConfig(patch: Partial<DevConfigRecord> & { newPassw
   return next;
 }
 
+/**
+ * Atomic one-time developer setup claim (prevents race overwrites on Vercel serverless).
+ * Fails cleanly if developer credentials already exist in DB or via env vars.
+ */
+export async function claimDeveloperOnce(email: string, password: string): Promise<{ ok: boolean; error?: string }> {
+  const env = getEnvDevCredentials();
+  if (env.envConfigured && !env.forceReset) {
+    return { ok: false, error: 'Developer access is already configured via environment variables.' };
+  }
+
+  const cleanEmail = email.trim().toLowerCase();
+  const passwordHash = hashPassword(password);
+  const now = new Date();
+
+  if (isMongoConnected()) {
+    try {
+      // Ensure doc doesn't already have a passwordHash set
+      const existing = await DevConfigModel.findOne({ key: 'developer' }).lean();
+      if (existing?.passwordHash) {
+        devState.config = {
+          ...devState.config,
+          email: String(existing.email || ''),
+          passwordHash: String(existing.passwordHash || ''),
+          panelManaged: Boolean(existing.panelManaged),
+          setupCompletedAt: existing.setupCompletedAt instanceof Date ? existing.setupCompletedAt.toISOString() : null,
+        };
+        devState.configLoadedFromMongo = true;
+        return { ok: false, error: 'Developer access has already been claimed. Please sign in.' };
+      }
+
+      if (existing) {
+        // Atomic update only when passwordHash is still empty
+        const claimed = await DevConfigModel.findOneAndUpdate(
+          { key: 'developer', $or: [{ passwordHash: '' }, { passwordHash: { $exists: false } }] },
+          {
+            $set: {
+              email: cleanEmail,
+              passwordHash,
+              panelManaged: true,
+              setupCompletedAt: now,
+            },
+          },
+          { new: true }
+        );
+        if (!claimed) {
+          return { ok: false, error: 'Developer access has already been claimed. Please sign in.' };
+        }
+      } else {
+        await DevConfigModel.create({
+          key: 'developer',
+          email: cleanEmail,
+          passwordHash,
+          panelManaged: true,
+          setupCompletedAt: now,
+          maintenanceMode: false,
+          registrationLocked: false,
+          strictRateLimit: true,
+        });
+      }
+
+      devState.config = {
+        ...devState.config,
+        email: cleanEmail,
+        passwordHash,
+        panelManaged: true,
+        setupCompletedAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      };
+      devState.configLoadedFromMongo = true;
+      return { ok: true };
+    } catch (err: any) {
+      // Duplicate key error means another concurrent request won the one-time setup race
+      if (err?.code === 11000) {
+        return { ok: false, error: 'Developer access has already been claimed. Please sign in.' };
+      }
+      return { ok: false, error: err?.message || 'Failed to save developer credentials.' };
+    }
+  }
+
+  // Fail closed when a database URI is configured but temporarily disconnected
+  const hasMongoEnv = Boolean(process.env.MONGODB_URI?.trim() || process.env.MONGODB_URL?.trim());
+  if (hasMongoEnv) {
+    return {
+      ok: false,
+      error: 'Database is temporarily unavailable. Please try again in a moment.',
+    };
+  }
+
+  // In-memory fallback (local/preview without MONGODB_URI)
+  if (devState.config.passwordHash) {
+    return { ok: false, error: 'Developer access has already been claimed. Please sign in.' };
+  }
+  devState.config = {
+    ...devState.config,
+    email: cleanEmail,
+    passwordHash,
+    panelManaged: true,
+    setupCompletedAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  };
+  return { ok: true };
+}
+
 export async function hasDeveloperConfigured(): Promise<{
   configured: boolean;
   envConfigured: boolean;
+  panelManaged: boolean;
+  dbUnavailable?: boolean;
   emailHint: string;
+  setupCompletedAt: string | null;
 }> {
   const env = getEnvDevCredentials();
-  const cfg = await getDevConfig();
+  const hasMongoEnv = Boolean(process.env.MONGODB_URI?.trim() || process.env.MONGODB_URL?.trim());
+  if (hasMongoEnv && !isMongoConnected()) {
+    return {
+      configured: true,
+      envConfigured: env.envConfigured,
+      panelManaged: false,
+      dbUnavailable: true,
+      emailHint: env.email || '',
+      setupCompletedAt: null,
+    };
+  }
+  const cfg = await getDevConfig(true);
+  if (cfg.passwordHash && (cfg.panelManaged || !env.envConfigured || !env.forceReset)) {
+    return {
+      configured: true,
+      envConfigured: env.envConfigured && !cfg.panelManaged,
+      panelManaged: true,
+      emailHint: cfg.email || env.email || '',
+      setupCompletedAt: cfg.setupCompletedAt || null,
+    };
+  }
   if (env.envConfigured) {
-    return { configured: true, envConfigured: true, emailHint: env.email || '' };
+    return {
+      configured: true,
+      envConfigured: true,
+      panelManaged: false,
+      emailHint: env.email || '',
+      setupCompletedAt: cfg.setupCompletedAt || null,
+    };
   }
   return {
-    configured: Boolean(cfg.passwordHash),
+    configured: false,
     envConfigured: false,
-    emailHint: cfg.email || '',
+    panelManaged: false,
+    emailHint: '',
+    setupCompletedAt: null,
   };
 }
 
 export async function verifyDeveloperCredentials(email: string, password: string): Promise<{ ok: boolean; email: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const env = getEnvDevCredentials();
+  const cfg = await getDevConfig(true);
+
+  // If emergency force reset env flag is explicitly enabled, allow env credentials
+  if (env.envConfigured && env.forceReset) {
+    const emailOk = !env.email || cleanEmail === env.email;
+    const passBuf = Buffer.from(password);
+    const envBuf = Buffer.from(env.password);
+    const passOk = passBuf.length === envBuf.length && crypto.timingSafeEqual(passBuf, envBuf);
+    if (emailOk && passOk) {
+      return { ok: true, email: env.email || cleanEmail };
+    }
+  }
+
+  // Credentials created via one-time setup or updated from Developer Panel always win
+  if (cfg.passwordHash) {
+    const emailOk = !cfg.email || cleanEmail === cfg.email;
+    const passOk = verifyPassword(password, cfg.passwordHash);
+    return { ok: emailOk && passOk, email: cfg.email || cleanEmail };
+  }
+
+  // Bootstrap fallback if env vars were set before first DB write
   if (env.envConfigured) {
     const emailOk = !env.email || cleanEmail === env.email;
     const passBuf = Buffer.from(password);
@@ -285,11 +455,8 @@ export async function verifyDeveloperCredentials(email: string, password: string
     const passOk = passBuf.length === envBuf.length && crypto.timingSafeEqual(passBuf, envBuf);
     return { ok: emailOk && passOk, email: env.email || cleanEmail };
   }
-  const cfg = await getDevConfig();
-  if (!cfg.passwordHash) return { ok: false, email: cleanEmail };
-  const emailOk = !cfg.email || cleanEmail === cfg.email;
-  const passOk = verifyPassword(password, cfg.passwordHash);
-  return { ok: emailOk && passOk, email: cfg.email || cleanEmail };
+
+  return { ok: false, email: cleanEmail };
 }
 
 // ---------------- SECURITY EVENTS ----------------

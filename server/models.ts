@@ -458,6 +458,8 @@ const DevConfigSchema = new Schema(
     key: { type: String, default: 'developer', unique: true },
     email: { type: String, default: '' },
     passwordHash: { type: String, default: '' },
+    panelManaged: { type: Boolean, default: false },
+    setupCompletedAt: { type: Date, default: null },
     maintenanceMode: { type: Boolean, default: false },
     registrationLocked: { type: Boolean, default: false },
     strictRateLimit: { type: Boolean, default: true },

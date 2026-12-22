@@ -8,6 +8,10 @@ import { devApiRequest, setInMemoryDevToken } from '../services/api';
 interface DevStatusResponse {
   setupRequired: boolean;
   envConfigured: boolean;
+  panelManaged?: boolean;
+  dbUnavailable?: boolean;
+  persistentDb?: boolean;
+  dbProvider?: string;
   authenticated: boolean;
   developer: { email: string } | null;
 }
@@ -123,6 +127,16 @@ export const DeveloperLoginView: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {status.dbUnavailable && (
+                  <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-700/60 text-xs text-amber-200 leading-relaxed">
+                    Database is temporarily reconnecting. Setup is locked for safety — please wait a few seconds and refresh to sign in.
+                  </div>
+                )}
+                {status.setupRequired && status.persistentDb === false && !status.dbUnavailable && (
+                  <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-700/60 text-xs text-amber-200 leading-relaxed">
+                    Database note: Connect <span className="font-mono text-white">MONGODB_URI</span> in Vercel Environment Variables so your one-time Developer account stays saved permanently across redeploys.
+                  </div>
+                )}
                 <div>
                   <label htmlFor="dev-email" className="block text-xs font-medium text-slate-300 mb-1.5">
                     Developer Email

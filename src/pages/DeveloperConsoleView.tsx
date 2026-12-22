@@ -39,7 +39,7 @@ import {
 } from 'recharts';
 import { useStore } from '../context/StoreContext';
 import { Logo } from '../components/Logo';
-import { clearInMemoryDevToken, devApiRequest } from '../services/api';
+import { clearInMemoryDevToken, devApiRequest, setInMemoryDevToken } from '../services/api';
 import { DevAccessTab } from '../components/developer/DevAccessTab';
 import { DevProductsTab } from '../components/developer/DevProductsTab';
 import { DevErrorsTab } from '../components/developer/DevErrorsTab';
@@ -69,7 +69,8 @@ export const DeveloperConsoleView: React.FC = () => {
   const [blockReason, setBlockReason] = useState('Suspicious activity');
   const [blockHours, setBlockHours] = useState('24');
 
-  // Developer password change
+  // Developer email & password change
+  const [newDevEmail, setNewDevEmail] = useState('');
   const [currDevPass, setCurrDevPass] = useState('');
   const [newDevPass, setNewDevPass] = useState('');
 
@@ -1040,7 +1041,11 @@ export const DeveloperConsoleView: React.FC = () => {
                           <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                             <span className="text-slate-400">Developer Auth Source</span>
                             <span className="font-mono text-emerald-400">
-                              {data.config?.envConfigured ? 'Environment Secret' : 'Claimed scrypt hash'}
+                              {data.config?.panelManaged
+                                ? 'Panel Managed (DB)'
+                                : data.config?.envConfigured
+                                ? 'Environment Bootstrap'
+                                : 'Claimed scrypt hash'}
                             </span>
                           </div>
                           <div className="flex justify-between py-1.5">
@@ -1054,55 +1059,75 @@ export const DeveloperConsoleView: React.FC = () => {
                         <form
                           onSubmit={async (e) => {
                             e.preventDefault();
+                            if (!newDevEmail.trim() && !newDevPass) {
+                              notify('Nothing to update', 'Enter a new email or new password.', 'warning');
+                              return;
+                            }
                             try {
-                              await devApiRequest('/api/dev/change-password', {
-                                method: 'POST',
-                                body: JSON.stringify({ currentPassword: currDevPass, newPassword: newDevPass }),
-                              });
+                              const res = await devApiRequest<{ token?: string; developer?: { email: string } }>(
+                                '/api/dev/change-credentials',
+                                {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    currentPassword: currDevPass,
+                                    ...(newDevEmail.trim() ? { newEmail: newDevEmail.trim() } : {}),
+                                    ...(newDevPass ? { newPassword: newDevPass } : {}),
+                                  }),
+                                }
+                              );
+                              if (res.token) setInMemoryDevToken(res.token);
+                              setNewDevEmail('');
                               setCurrDevPass('');
                               setNewDevPass('');
-                              notify('Password rotated', 'Developer password updated securely.', 'success');
+                              await loadData(true);
+                              notify(
+                                'Credentials updated',
+                                `Developer account saved (${res.developer?.email || 'updated'}).`,
+                                'success'
+                              );
                             } catch (err: any) {
-                              notify('Update failed', err?.message || 'Could not change password.', 'warning');
+                              notify('Update failed', err?.message || 'Could not update credentials.', 'warning');
                             }
                           }}
                           className="bg-[#0E1525] border border-slate-800 rounded-xl p-5 space-y-3 text-xs"
                         >
                           <h3 className="text-sm font-bold text-white flex items-center gap-2">
                             <KeyRound className="w-4 h-4 text-emerald-400" />
-                            <span>Rotate Developer Password</span>
+                            <span>Developer Email & Password</span>
                           </h3>
-                          {data.config?.envConfigured ? (
-                            <p className="text-slate-400">
-                              Managed via <span className="font-mono text-slate-200">PAK_TAJARAT_DEV_PASSWORD</span> in your hosting environment secrets.
-                            </p>
-                          ) : (
-                            <>
-                              <input
-                                type="password"
-                                required
-                                value={currDevPass}
-                                onChange={(e) => setCurrDevPass(e.target.value)}
-                                placeholder="Current password"
-                                className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white"
-                              />
-                              <input
-                                type="password"
-                                required
-                                minLength={8}
-                                value={newDevPass}
-                                onChange={(e) => setNewDevPass(e.target.value)}
-                                placeholder="New password (min 8 chars)"
-                                className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white"
-                              />
-                              <button
-                                type="submit"
-                                className="px-4 py-2 rounded-lg bg-[#0F9D58] hover:bg-[#0c8549] text-white font-semibold"
-                              >
-                                Update Password
-                              </button>
-                            </>
-                          )}
+                          <p className="text-slate-400 text-[11px] leading-relaxed">
+                            Current email: <span className="font-mono text-white">{data?.developer?.email}</span>.
+                            Enter your current password to update email, password, or both permanently.
+                          </p>
+                          <input
+                            type="email"
+                            value={newDevEmail}
+                            onChange={(e) => setNewDevEmail(e.target.value)}
+                            placeholder="New developer email (optional)"
+                            className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white font-mono"
+                          />
+                          <input
+                            type="password"
+                            minLength={8}
+                            value={newDevPass}
+                            onChange={(e) => setNewDevPass(e.target.value)}
+                            placeholder="New password (optional, min 8 chars)"
+                            className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white"
+                          />
+                          <input
+                            type="password"
+                            required
+                            value={currDevPass}
+                            onChange={(e) => setCurrDevPass(e.target.value)}
+                            placeholder="Current password (required to confirm)"
+                            className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white"
+                          />
+                          <button
+                            type="submit"
+                            className="px-4 py-2 rounded-lg bg-[#0F9D58] hover:bg-[#0c8549] text-white font-semibold"
+                          >
+                            Update Developer Account
+                          </button>
                         </form>
                       </div>
                     </div>

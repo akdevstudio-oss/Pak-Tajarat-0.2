@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import express from 'express';
 import { z } from 'zod';
-import { getDbStatus } from './db';
+import { getDbStatus, isMongoConnected } from './db';
 import { getR2Status } from './r2';
 import { store } from './store';
 import {
@@ -15,6 +15,7 @@ import {
 } from './auth';
 import {
   blockIpAddress,
+  claimDeveloperOnce,
   clearResolvedAppErrors,
   clearResolvedSecurityEvents,
   getDevConfig,
@@ -91,10 +92,16 @@ export function createDevRouter() {
   router.get('/status', async (req, res) => {
     try {
       const cfg = await hasDeveloperConfigured();
+      const db = getDbStatus();
       const session = readDevSession(req);
       res.json({
         setupRequired: !cfg.configured,
         envConfigured: cfg.envConfigured,
+        panelManaged: cfg.panelManaged,
+        setupCompletedAt: cfg.setupCompletedAt,
+        dbUnavailable: Boolean(cfg.dbUnavailable),
+        persistentDb: isMongoConnected(),
+        dbProvider: db.provider,
         authenticated: Boolean(session),
         developer: session ? { email: session.email } : null,
       });
@@ -103,7 +110,7 @@ export function createDevRouter() {
     }
   });
 
-  // One-time initial Developer setup/claim (locked permanently once set or when env var exists)
+  // One-time initial Developer setup/claim (atomic & permanently locked once set)
   const setupSchema = z.object({
     email: z.string().trim().email().max(150),
     password: z.string().min(8).max(128),
@@ -111,28 +118,31 @@ export function createDevRouter() {
 
   router.post('/setup', rateLimitAuth(8), async (req, res) => {
     try {
-      const status = await hasDeveloperConfigured();
-      if (status.envConfigured || status.configured) {
-        return res.status(403).json({ error: 'Developer access is already configured. Please sign in.' });
-      }
       const parsed = setupSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Enter a valid email and 8+ character password.' });
       }
-      await saveDevConfig({
-        email: parsed.data.email,
-        newPassword: parsed.data.password,
-      });
-      const token = createDevSessionToken(parsed.data.email);
+      const claimed = await claimDeveloperOnce(parsed.data.email, parsed.data.password);
+      if (!claimed.ok) {
+        return res.status(403).json({ error: claimed.error || 'Developer access is already configured. Please sign in.' });
+      }
+      const cleanEmail = parsed.data.email.trim().toLowerCase();
+      const token = createDevSessionToken(cleanEmail);
       setDevSessionCookie(res, token);
       await logSecurityEvent({
         req,
         type: 'dev_setup',
         severity: 'medium',
-        actorEmail: parsed.data.email,
-        details: 'Initial Developer Console access claimed and secured with scrypt hash.',
+        actorEmail: cleanEmail,
+        details: isMongoConnected()
+          ? 'One-time Developer Console account claimed and saved permanently to MongoDB.'
+          : 'One-time Developer Console account claimed (in-memory fallback — attach MONGODB_URI for Vercel persistence).',
       });
-      res.status(201).json({ developer: { email: parsed.data.email.toLowerCase() }, token });
+      res.status(201).json({
+        developer: { email: cleanEmail },
+        token,
+        persistentDb: isMongoConnected(),
+      });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Developer setup failed.' });
     }
@@ -355,6 +365,8 @@ export function createDevRouter() {
           registrationLocked: devCfg.registrationLocked,
           strictRateLimit: devCfg.strictRateLimit,
           envConfigured: credStatus.envConfigured,
+          panelManaged: credStatus.panelManaged,
+          setupCompletedAt: credStatus.setupCompletedAt,
           db: getDbStatus(),
           storage: getR2Status(),
           adminEnvEmailConfigured: Boolean(process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim()),
@@ -493,14 +505,25 @@ export function createDevRouter() {
     try {
       const schema = z.object({
         fullName: z.string().trim().min(2).max(100).optional(),
+        email: z.string().trim().email().max(150).optional(),
         role: z.enum(['Customer', 'Staff', 'Admin', 'Super Admin']).optional(),
         permissions: z.array(z.string()).optional(),
         isActive: z.boolean().optional(),
       });
       const parsed = schema.safeParse(req.body);
-      if (!parsed.success) return res.status(400).json({ error: 'Invalid account update.' });
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid account update.' });
+      }
 
       const patch: any = { ...parsed.data };
+      if (patch.email) {
+        const normalizedEmail = patch.email.toLowerCase();
+        const conflict = await store.findUserByEmail(normalizedEmail);
+        if (conflict && String(conflict.id) !== String(req.params.id)) {
+          return res.status(409).json({ error: 'Another account is already using this email address.' });
+        }
+        patch.email = normalizedEmail;
+      }
       if (patch.permissions) {
         patch.permissions = patch.permissions.filter((p: string) => ALL_PERMISSIONS.includes(p));
       }
@@ -518,7 +541,7 @@ export function createDevRouter() {
         type: 'access_updated',
         severity: 'medium',
         actorEmail: req.devSession?.email,
-        details: `Updated access for ${updated.email} -> role: ${updated.role}, active: ${updated.isActive}, perms: ${(updated.permissions || []).join(',')}`,
+        details: `Updated account ${updated.email} -> role: ${updated.role}, active: ${updated.isActive}, perms: ${(updated.permissions || []).join(',')}`,
       });
 
       res.json({ user: sanitizeUser(updated) });
@@ -624,30 +647,83 @@ export function createDevRouter() {
     });
   });
 
-  router.post('/change-password', async (req: DeveloperRequest, res) => {
-    const status = await hasDeveloperConfigured();
-    if (status.envConfigured) {
-      return res.status(400).json({
-        error: 'Developer password is managed via PAK_TAJARAT_DEV_PASSWORD environment variable. Update it in your hosting Secrets.',
+  // Change Developer Email and/or Password from inside the Developer Panel
+  router.post('/change-credentials', async (req: DeveloperRequest, res) => {
+    try {
+      const schema = z.object({
+        currentPassword: z.string().min(1, 'Current password is required.'),
+        newEmail: z.string().trim().email('Enter a valid email address.').max(150).optional(),
+        newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(128).optional(),
       });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credentials payload.' });
+      }
+      if (!parsed.data.newEmail && !parsed.data.newPassword) {
+        return res.status(400).json({ error: 'Enter a new email or a new password to update.' });
+      }
+      const currentEmail = req.devSession!.email;
+      const check = await verifyDeveloperCredentials(currentEmail, parsed.data.currentPassword);
+      if (!check.ok) {
+        return res.status(400).json({ error: 'Current developer password is incorrect.' });
+      }
+
+      const targetEmail = (parsed.data.newEmail || currentEmail).trim().toLowerCase();
+      await saveDevConfig({
+        email: targetEmail,
+        ...(parsed.data.newPassword ? { newPassword: parsed.data.newPassword } : {}),
+        panelManaged: true,
+        setupCompletedAt: (await getDevConfig(true)).setupCompletedAt || new Date().toISOString(),
+      });
+
+      const refreshedToken = createDevSessionToken(targetEmail);
+      setDevSessionCookie(res, refreshedToken);
+
+      await logSecurityEvent({
+        req,
+        type: 'dev_credentials_changed',
+        severity: 'high',
+        actorEmail: targetEmail,
+        details: `Developer credentials updated (${parsed.data.newEmail ? `email -> ${targetEmail}` : 'email unchanged'}${parsed.data.newPassword ? ', password rotated' : ''}).`,
+      });
+
+      res.json({
+        ok: true,
+        developer: { email: targetEmail },
+        token: refreshedToken,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Failed to update developer credentials.' });
     }
-    const schema = z.object({
-      currentPassword: z.string().min(1),
-      newPassword: z.string().min(8).max(128),
-    });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
-    const check = await verifyDeveloperCredentials(req.devSession!.email, parsed.data.currentPassword);
-    if (!check.ok) return res.status(400).json({ error: 'Current password is incorrect.' });
-    await saveDevConfig({ newPassword: parsed.data.newPassword });
-    await logSecurityEvent({
-      req,
-      type: 'dev_password_changed',
-      severity: 'high',
-      actorEmail: req.devSession?.email,
-      details: 'Developer Console password rotated successfully.',
-    });
-    res.json({ ok: true });
+  });
+
+  router.post('/change-password', async (req: DeveloperRequest, res) => {
+    try {
+      const schema = z.object({
+        currentPassword: z.string().min(1),
+        newPassword: z.string().min(8).max(128),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+      const check = await verifyDeveloperCredentials(req.devSession!.email, parsed.data.currentPassword);
+      if (!check.ok) return res.status(400).json({ error: 'Current password is incorrect.' });
+      await saveDevConfig({
+        email: req.devSession!.email,
+        newPassword: parsed.data.newPassword,
+        panelManaged: true,
+        setupCompletedAt: (await getDevConfig(true)).setupCompletedAt || new Date().toISOString(),
+      });
+      await logSecurityEvent({
+        req,
+        type: 'dev_password_changed',
+        severity: 'high',
+        actorEmail: req.devSession?.email,
+        details: 'Developer Console password rotated successfully.',
+      });
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Failed to rotate password.' });
+    }
   });
 
   // ---------------- AK AI GUARDIAN (PROTECTED) ----------------

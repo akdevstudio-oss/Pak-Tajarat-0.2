@@ -81,8 +81,15 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admins' | 'staff' | 'customers'>('all');
   const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [editFullName, setEditFullName] = useState<string>('');
+  const [editEmail, setEditEmail] = useState<string>('');
   const [editRole, setEditRole] = useState<string>('Staff');
   const [editPerms, setEditPerms] = useState<string[]>([]);
+
+  // Password reset modal state
+  const [resetUser, setResetUser] = useState<any | null>(null);
+  const [resetAutoGen, setResetAutoGen] = useState(true);
+  const [resetCustomPass, setResetCustomPass] = useState('');
 
   // Create form state
   const [showCreate, setShowCreate] = useState(false);
@@ -147,18 +154,29 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
     }
   };
 
-  const handleResetPassword = async (user: any) => {
-    setBusyId(user.id);
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetUser) return;
+    setBusyId(resetUser.id);
     try {
-      const res = await devApiRequest<{ issuedPassword: string }>(`/api/dev/users/${user.id}/reset-password`, {
-        method: 'POST',
-        body: JSON.stringify({ autoGenerate: true }),
-      });
+      const res = await devApiRequest<{ issuedPassword: string; user: any }>(
+        `/api/dev/users/${resetUser.id}/reset-password`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            autoGenerate: resetAutoGen,
+            newPassword: resetAutoGen ? undefined : resetCustomPass,
+          }),
+        }
+      );
       setIssuedModal({
-        email: user.email,
+        email: res.user?.email || resetUser.email,
         password: res.issuedPassword,
-        note: 'A new encrypted password has been set for this account. Share it securely — the previous password no longer works.',
+        note: 'The new encrypted password is now active. Share it securely — the previous password no longer works.',
       });
+      setResetUser(null);
+      setResetCustomPass('');
+      setResetAutoGen(true);
       await onRefresh();
     } catch (err: any) {
       notify('Reset failed', err?.message || 'Could not reset password.', 'warning');
@@ -174,15 +192,17 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
       await devApiRequest(`/api/dev/users/${editingUser.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
+          fullName: editFullName.trim(),
+          email: editEmail.trim(),
           role: editRole,
           permissions: editRole === 'Staff' ? editPerms : undefined,
         }),
       });
       setEditingUser(null);
       await onRefresh();
-      notify('Access updated', `Permissions saved for ${editingUser.email}.`, 'success');
+      notify('Account updated', `Saved email & access for ${editEmail.trim()}.`, 'success');
     } catch (err: any) {
-      notify('Update failed', err?.message || 'Could not update role.', 'warning');
+      notify('Update failed', err?.message || 'Could not update account.', 'warning');
     } finally {
       setBusyId('');
     }
@@ -487,22 +507,28 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
                           type="button"
                           onClick={() => {
                             setEditingUser(user);
+                            setEditFullName(user.fullName || '');
+                            setEditEmail(user.email || '');
                             setEditRole(user.role);
                             setEditPerms(Array.isArray(user.permissions) ? user.permissions : []);
                           }}
                           className="px-2.5 py-1.5 rounded-md border border-slate-700 hover:border-slate-500 text-slate-200 transition-colors"
                         >
-                          Edit Access
+                          Edit
                         </button>
                         <button
                           type="button"
                           disabled={busyId === user.id}
-                          onClick={() => handleResetPassword(user)}
+                          onClick={() => {
+                            setResetUser(user);
+                            setResetAutoGen(true);
+                            setResetCustomPass('');
+                          }}
                           className="px-2.5 py-1.5 rounded-md border border-slate-700 hover:border-emerald-500 text-emerald-400 inline-flex items-center gap-1 transition-colors disabled:opacity-50"
-                          title="Generate & assign a new password"
+                          title="Set or auto-generate a new password"
                         >
                           <KeyRound className="w-3.5 h-3.5" />
-                          <span>Reset</span>
+                          <span>Password</span>
                         </button>
                         <button
                           type="button"
@@ -553,7 +579,7 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
             >
               <div className="flex items-start justify-between">
                 <div>
-                  <h3 className="text-base font-bold text-white">Edit Access & Permissions</h3>
+                  <h3 className="text-base font-bold text-white">Edit Account, Email & Access</h3>
                   <p className="text-xs text-slate-400 font-mono mt-0.5">{editingUser.email}</p>
                 </div>
                 <button
@@ -566,6 +592,26 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
               </div>
 
               <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      value={editFullName}
+                      onChange={(e) => setEditFullName(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Email Address</label>
+                    <input
+                      type="email"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Assigned Role</label>
                   <select
@@ -633,6 +679,85 @@ export const DevAccessTab: React.FC<DevAccessTabProps> = ({
                 </button>
               </div>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Set / Reset Password Modal */}
+      <AnimatePresence>
+        {resetUser && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          >
+            <motion.form
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              onSubmit={handleResetPasswordSubmit}
+              className="w-full max-w-md bg-[#0E1525] border border-slate-700 rounded-2xl p-6 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-emerald-400" />
+                    <span>Change Password</span>
+                  </h3>
+                  <p className="text-slate-400 font-mono mt-0.5">{resetUser.email}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setResetUser(null)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={resetAutoGen}
+                  onChange={(e) => setResetAutoGen(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                <span>Auto-generate a strong 14-character password</span>
+              </label>
+
+              {!resetAutoGen && (
+                <div>
+                  <label className="block text-slate-400 mb-1">Custom Password (min 6 characters)</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={resetCustomPass}
+                    onChange={(e) => setResetCustomPass(e.target.value)}
+                    placeholder="Enter new password"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-white"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setResetUser(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-700 text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyId === resetUser.id}
+                  className="px-4 py-2 rounded-lg bg-[#0F9D58] hover:bg-[#0c8549] text-white font-semibold"
+                >
+                  Save Password
+                </button>
+              </div>
+            </motion.form>
           </motion.div>
         )}
       </AnimatePresence>
