@@ -21,13 +21,13 @@ import { apiRequest, clearInMemoryAuthToken, setInMemoryAuthToken } from '../ser
 
 const DEFAULT_SETTINGS: SiteSettings = {
   storeName: 'Pak-Tajarat',
-  tagline: 'Everything you love, delivered across Pakistan',
-  logoType: 'vector',
-  logoImageUrl: '',
+  tagline: 'Everything You Need, All in One Place.',
+  logoType: 'image',
+  logoImageUrl: '/assets/aistudio/PakTijarat_Marketplace_Logo_348fa531.png',
   faviconUrl: '/favicon.ico',
-  contactPhone: '0326-1604808',
-  whatsappNumber: '923261604808',
-  contactEmail: 'support@paktajarat.pk',
+  contactPhone: '+92 3274267371',
+  whatsappNumber: '923274267371',
+  contactEmail: 'paktijaratgate@gmail.com',
   address: 'Blue Area, Sector F-6, Islamabad, Pakistan',
   currency: 'PKR',
   shippingFee: 199,
@@ -36,11 +36,11 @@ const DEFAULT_SETTINGS: SiteSettings = {
   announcementEnabled: false,
   announcementText: 'Free nationwide Cash on Delivery on orders above Rs. 2,999 — Use code PAK10!',
   heroBadgeText: 'Cash on delivery · 7-day returns · No minimum order',
-  heroHeadline: 'Everything you love, delivered across Pakistan',
+  heroHeadline: 'Everything You Need, All in One Place.',
   heroSubheadline:
     'Quality electronics, embroidered fashion, kitchenware, and daily essentials — direct from Pak-Tajarat with nationwide Cash on Delivery.',
   heroTrendingTags: ['Smartwatches', 'Lawn Suits', 'Wireless Earbuds', 'Dinnerware'],
-  seoTitle: 'Pak-Tajarat | Everything You Love, Delivered Across Pakistan',
+  seoTitle: 'Pak-Tajarat | Everything You Need, All in One Place.',
   seoDescription:
     'Shop quality electronics, embroidered fashion, home & kitchen, and skincare with nationwide Cash on Delivery across Pakistan.',
   seoKeywords: 'Pak-Tajarat, online shopping Pakistan, Cash on Delivery, Pakistani e-commerce',
@@ -146,8 +146,10 @@ function resolveInitialRoute(): {
   const path = window.location.pathname.toLowerCase().replace(/\/$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
 
-  if (path === '/admin') return { view: 'admin-login' };
-  if (path === '/admin/dashboard') return { view: 'admin-dashboard' };
+  if (path === '/21360') return { view: 'dev-login' };
+  if (path === '/21360/console') return { view: 'dev-dashboard' };
+  if (path === '/admin' || path === '/pkadmin' || path === '/admin/login') return { view: 'admin-login' };
+  if (path === '/admin/dashboard' || path === '/pkadmin/dashboard') return { view: 'admin-dashboard' };
   if (path === '/cart') return { view: 'cart' };
   if (path === '/checkout') return { view: 'checkout' };
   if (path === '/track-order') return { view: 'track-order' };
@@ -297,6 +299,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         profile: '/profile',
         'admin-dashboard': '/admin/dashboard',
         'admin-login': '/admin',
+        'dev-login': '/21360',
+        'dev-dashboard': '/21360/console',
         blog: '/blog',
         'blog-details': '/blog',
         'not-found': '/404',
@@ -396,21 +400,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       document.title = siteSettings.seoTitle || `${siteSettings.storeName} | ${siteSettings.tagline}`;
     }
   }, [currentView, selectedProduct, siteSettings]);
-
-  // Apply the administrator-selected favicon across browser tab icon links.
-  useEffect(() => {
-    const faviconUrl = siteSettings.faviconUrl || '/favicon.svg';
-    const iconLinks = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
-    iconLinks.forEach((link) => {
-      link.href = faviconUrl;
-      const faviconPath = faviconUrl.split('?')[0].toLowerCase();
-      if (faviconPath.endsWith('.svg')) link.type = 'image/svg+xml';
-      else if (faviconPath.endsWith('.png')) link.type = 'image/png';
-      else if (faviconPath.endsWith('.webp')) link.type = 'image/webp';
-      else if (faviconPath.endsWith('.jpg') || faviconPath.endsWith('.jpeg')) link.type = 'image/jpeg';
-      else link.type = 'image/x-icon';
-    });
-  }, [siteSettings.faviconUrl]);
 
   // Persist cart to localStorage and sync asynchronously to backend
   useEffect(() => {

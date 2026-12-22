@@ -52,14 +52,26 @@ export const ContactView: React.FC = () => {
             <Phone className="w-5 h-5 text-[#0F9D58] shrink-0 mt-0.5" />
             <div className="text-sm">
               <div className="font-bold">Helpline & WhatsApp</div>
-              <div className="text-slate-600 dark:text-zinc-300 tabular-nums">{siteSettings.contactPhone}</div>
+              <a
+                href={`https://wa.me/${siteSettings.whatsappNumber.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-600 dark:text-zinc-300 tabular-nums hover:text-[#0F9D58] transition-colors"
+              >
+                {siteSettings.contactPhone}
+              </a>
             </div>
           </div>
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 flex items-start gap-3">
             <Mail className="w-5 h-5 text-[#0F9D58] shrink-0 mt-0.5" />
             <div className="text-sm">
               <div className="font-bold">Customer Support Email</div>
-              <div className="text-slate-600 dark:text-zinc-300">{siteSettings.contactEmail}</div>
+              <a
+                href={`mailto:${siteSettings.contactEmail}`}
+                className="text-slate-600 dark:text-zinc-300 hover:text-[#0F9D58] transition-colors break-all"
+              >
+                {siteSettings.contactEmail}
+              </a>
             </div>
           </div>
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 flex items-start gap-3">

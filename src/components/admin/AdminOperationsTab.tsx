@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { Download, Image as ImageIcon, KeyRound, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { apiRequest, setInMemoryAuthToken } from '../../services/api';
+import { Download, Plus, Trash2 } from 'lucide-react';
+import { apiRequest } from '../../services/api';
 
 interface AdminOperationsTabProps {
-  section: 'inventory' | 'customers' | 'marketing' | 'website' | 'reports' | 'settings' | 'account';
+  section: 'inventory' | 'customers' | 'marketing' | 'website' | 'reports' | 'settings';
   data: any;
-  currentUser?: any;
   onRefresh: () => Promise<void>;
   notify: (title: string, msg: string, type?: 'info' | 'success' | 'warning') => void;
 }
@@ -13,7 +12,6 @@ interface AdminOperationsTabProps {
 export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   section,
   data,
-  currentUser,
   onRefresh,
   notify,
 }) => {
@@ -43,23 +41,13 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   const [blogTitle, setBlogTitle] = useState('');
   const [blogExcerpt, setBlogExcerpt] = useState('');
   const [blogContent, setBlogContent] = useState('');
-  const [blogCoverImage, setBlogCoverImage] = useState('');
-  const [blogUploading, setBlogUploading] = useState(false);
-  const [brandingUploading, setBrandingUploading] = useState<'logo' | 'favicon' | null>(null);
 
   // Staff RBAC form state
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
+  const [staffRole, setStaffRole] = useState<'Staff' | 'Admin'>('Staff');
   const [staffPermissions, setStaffPermissions] = useState<string[]>(['products', 'orders']);
-  const [editingStaffId, setEditingStaffId] = useState('');
-  const [editingStaffPermissions, setEditingStaffPermissions] = useState<string[]>([]);
-  const [resetStaffId, setResetStaffId] = useState('');
-  const [resetStaffPassword, setResetStaffPassword] = useState('');
-  const [accountCurrentPassword, setAccountCurrentPassword] = useState('');
-  const [accountNewPassword, setAccountNewPassword] = useState('');
-  const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
-  const [passwordSaving, setPasswordSaving] = useState(false);
 
   // Import JSON state
   const [importJson, setImportJson] = useState('');
@@ -73,19 +61,6 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   const activityLogs = data?.activityLogs || [];
   const blogs = data?.blogs || [];
   const staticPages = data?.staticPages || [];
-  const fullAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
-  const can = (permission: string) => fullAdmin || Boolean(currentUser?.permissions?.includes(permission));
-  const permissionOptions = [
-    { key: 'products', label: 'Products & Categories' },
-    { key: 'orders', label: 'Order Management' },
-    { key: 'inventory', label: 'Inventory & Stock' },
-    { key: 'customers', label: 'Customers' },
-    { key: 'marketing', label: 'Marketing & Coupons' },
-    { key: 'cms', label: 'Website Pages & Banners' },
-    { key: 'blogs', label: 'Blog Management' },
-    { key: 'reports', label: 'Reports & Export' },
-    { key: 'settings', label: 'Store Settings' },
-  ];
 
   const exportCsv = (filename: string, rows: string[][]) => {
     const csv = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -97,95 +72,6 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const uploadBrandAsset = async (kind: 'logo' | 'favicon', file: File) => {
-    if (!file.type.startsWith('image/')) {
-      notify('Invalid file', 'Please choose an image file.', 'warning');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      notify('Image too large', 'Please choose an image under 5 MB.', 'warning');
-      return;
-    }
-    setBrandingUploading(kind);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('folder', 'branding');
-      formData.append('altText', kind === 'logo' ? 'Pak-Tajarat store logo' : 'Pak-Tajarat browser favicon');
-      const uploaded = await apiRequest<{ asset: { url: string }; storageProvider: string }>(
-        '/api/admin/media/upload',
-        { method: 'POST', body: formData }
-      );
-      setSettingsDraft((prev: any) => ({
-        ...prev,
-        ...(kind === 'logo'
-          ? { logoType: 'image', logoImageUrl: uploaded.asset.url }
-          : { faviconUrl: uploaded.asset.url }),
-      }));
-      notify(
-        kind === 'logo' ? 'Logo uploaded' : 'Favicon uploaded',
-        'Image uploaded. Select Save Store Settings to publish it on the website.',
-        'success'
-      );
-    } catch (err: any) {
-      notify('Upload failed', err?.message || 'Could not upload branding image.', 'warning');
-    } finally {
-      setBrandingUploading(null);
-    }
-  };
-
-  if (section === 'account') {
-    return (
-      <div className="max-w-2xl space-y-5">
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-6 space-y-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#0F9D58]" />
-            <h3 className="font-display font-bold text-base">Account & Security</h3>
-          </div>
-          <p className="text-xs text-slate-500">Signed in as <strong>{currentUser?.fullName}</strong> · {currentUser?.email} · {currentUser?.role}</p>
-        </div>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setPasswordSaving(true);
-            try {
-              const passwordResult = await apiRequest<{ token?: string }>('/api/auth/change-password', {
-                method: 'POST',
-                body: JSON.stringify({
-                  currentPassword: accountCurrentPassword,
-                  newPassword: accountNewPassword,
-                  confirmPassword: accountConfirmPassword,
-                }),
-              });
-              if (passwordResult.token) setInMemoryAuthToken(passwordResult.token);
-              setAccountCurrentPassword('');
-              setAccountNewPassword('');
-              setAccountConfirmPassword('');
-              notify('Password changed', 'Your account password has been updated.', 'success');
-            } catch (err: any) {
-              notify('Password change failed', err?.message || 'Could not change password.', 'warning');
-            } finally {
-              setPasswordSaving(false);
-            }
-          }}
-          className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-6 space-y-4"
-        >
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#0F9D58]" />
-            <h3 className="font-display font-bold text-base">Change Login Password</h3>
-          </div>
-          <input type="password" required autoComplete="current-password" value={accountCurrentPassword} onChange={(e) => setAccountCurrentPassword(e.target.value)} placeholder="Current password" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm" />
-          <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={accountNewPassword} onChange={(e) => setAccountNewPassword(e.target.value)} placeholder="New password (8–128 characters)" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm" />
-          <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={accountConfirmPassword} onChange={(e) => setAccountConfirmPassword(e.target.value)} placeholder="Confirm new password" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm" />
-          <button type="submit" disabled={passwordSaving || accountNewPassword.length < 8 || accountNewPassword !== accountConfirmPassword} className="px-5 py-2.5 rounded-xl bg-[#0F9D58] disabled:opacity-50 text-white text-xs font-bold">
-            {passwordSaving ? 'Updating…' : 'Update Password'}
-          </button>
-          <p className="text-[11px] text-slate-500">Your current password is required. New password must contain at least 8 characters.</p>
-        </form>
-      </div>
-    );
-  }
 
   if (section === 'inventory') {
     return (
@@ -502,8 +388,6 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
   if (section === 'website') {
     return (
       <div className="space-y-6">
-        {can('cms') && (
-        <>
         {/* Homepage Sections Config */}
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -578,13 +462,9 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
           </div>
         </div>
 
-        </>
-        )}
-
         {/* Static Pages & Blog CMS */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {can('cms') && (
-          <div className={can('blogs') ? 'lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3' : 'lg:col-span-12 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3'}>
+          <div className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3">
             <h3 className="font-display font-bold text-base">Static Pages Content</h3>
             <select
               value={activeStaticSlug}
@@ -630,9 +510,7 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             </button>
           </div>
 
-          )}
-          {can('blogs') && (
-          <div className={can('cms') ? 'lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3' : 'lg:col-span-12 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3'}>
+          <div className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3">
             <h3 className="font-display font-bold text-base">Publish Store Blog Article</h3>
             <input
               type="text"
@@ -648,66 +526,6 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
               placeholder="Short Excerpt"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-xs"
             />
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-500">Blog Thumbnail / Cover Image</label>
-              <label className="flex items-center justify-center gap-2 w-full min-h-24 rounded-xl border-2 border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 cursor-pointer hover:border-[#0F9D58] transition-colors">
-                <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-300">
-                  <Upload className="w-4 h-4" /> {blogUploading ? 'Uploading thumbnail…' : 'Choose thumbnail image'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={blogUploading}
-                  className="sr-only"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file) return;
-                    if (!file.type.startsWith('image/')) {
-                      notify('Invalid file', 'Please choose an image file.', 'warning');
-                      return;
-                    }
-                    if (file.size > 5 * 1024 * 1024) {
-                      notify('Image too large', 'Please choose an image under 5 MB.', 'warning');
-                      return;
-                    }
-                    setBlogUploading(true);
-                    try {
-                      const formData = new FormData();
-                      formData.append('file', file);
-                      formData.append('folder', 'blogs');
-                      formData.append('altText', blogTitle || 'Pak-Tajarat blog thumbnail');
-                      const uploaded = await apiRequest<{ asset: { url: string }; storageProvider: string }>(
-                        '/api/admin/media/upload',
-                        { method: 'POST', body: formData }
-                      );
-                      setBlogCoverImage(uploaded.asset.url);
-                      notify('Thumbnail uploaded', `Image stored via ${uploaded.storageProvider}.`, 'success');
-                    } catch (err: any) {
-                      notify('Upload failed', err?.message || 'Could not upload blog thumbnail.', 'warning');
-                    } finally {
-                      setBlogUploading(false);
-                    }
-                  }}
-                />
-              </label>
-              {blogCoverImage ? (
-                <div className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-700">
-                  <img src={blogCoverImage} alt="Blog thumbnail preview" className="w-full h-44 object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setBlogCoverImage('')}
-                    className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-black/70 text-white text-xs font-bold"
-                  >
-                    Remove image
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <ImageIcon className="w-4 h-4" /> Upload a landscape image for the blog card and article cover
-                </div>
-              )}
-            </div>
             <textarea
               rows={4}
               value={blogContent}
@@ -717,7 +535,6 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             />
             <button
               type="button"
-              disabled={blogUploading}
               onClick={async () => {
                 if (!blogTitle.trim() || !blogContent.trim()) return;
                 await apiRequest('/api/admin/blogs', {
@@ -726,60 +543,21 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
                     title: blogTitle,
                     excerpt: blogExcerpt,
                     content: blogContent,
-                    coverImage: blogCoverImage,
+                    coverImage: '/assets/products/hero-electronics.jpg',
                     isPublished: true,
                   }),
                 });
                 setBlogTitle('');
                 setBlogExcerpt('');
                 setBlogContent('');
-                setBlogCoverImage('');
                 await onRefresh();
                 notify('Published', 'Blog article published.', 'success');
               }}
               className="px-4 py-2 rounded-xl bg-[#0F9D58] text-white text-xs font-bold"
             >
-              {blogUploading ? 'Uploading…' : `Publish Post (${blogs.length})`}
+              Publish Post ({blogs.length})
             </button>
-            <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-              <h4 className="text-xs font-bold">Published Articles ({blogs.length})</h4>
-              {blogs.length === 0 ? (
-                <p className="text-xs text-slate-500">No blog posts yet. Your published posts will appear here.</p>
-              ) : (
-                blogs.map((post: any) => (
-                  <div key={post.id} className="flex items-center gap-3 p-2 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-100 dark:border-zinc-800">
-                    <img
-                      src={post.coverImage || '/assets/products/hero-electronics.jpg'}
-                      alt={post.title}
-                      className="w-16 h-12 rounded-lg object-cover shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold truncate">{post.title}</div>
-                      <div className="text-[10px] text-slate-500">{post.isPublished === false ? 'Draft' : 'Published'}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm(`Delete "${post.title}"?`)) return;
-                        try {
-                          await apiRequest(`/api/admin/blogs/${post.id}`, { method: 'DELETE' });
-                          await onRefresh();
-                          notify('Blog deleted', 'Article removed.', 'success');
-                        } catch (err: any) {
-                          notify('Delete failed', err?.message || 'Could not delete article.', 'warning');
-                        }
-                      }}
-                      className="p-2 text-slate-400 hover:text-rose-500"
-                      aria-label={`Delete ${post.title}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
           </div>
-          )}
         </div>
       </div>
     );
@@ -822,13 +600,13 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
             type="button"
             onClick={() =>
               exportCsv('pak-tajarat-inventory.csv', [
-                ['SKU', 'Name', 'Category', 'Sale Price', ...(fullAdmin ? ['Cost Price'] : []), 'Stock', 'Sold'],
+                ['SKU', 'Name', 'Category', 'Sale Price', 'Cost Price', 'Stock', 'Sold'],
                 ...products.map((p: any) => [
                   p.sku,
                   p.name,
                   p.category,
                   String(p.price),
-                  ...(fullAdmin ? [String(p.costPrice || 0)] : []),
+                  String(p.costPrice || 0),
                   String(p.stock),
                   String(p.salesCount || 0),
                 ]),
@@ -883,71 +661,6 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
         className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-4"
       >
         <h3 className="font-display font-bold text-base">General, Shipping & Hero Settings</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 p-4 space-y-3">
-            <div>
-              <h4 className="font-bold text-sm">Store Logo</h4>
-              <p className="text-[11px] text-slate-500 mt-1">Upload the logo shown in the website header, footer and admin area.</p>
-            </div>
-            <div className="h-24 rounded-xl bg-slate-50 dark:bg-zinc-950 flex items-center justify-center p-3">
-              {settingsDraft.logoImageUrl ? (
-                <img src={settingsDraft.logoImageUrl} alt="Store logo preview" className="max-h-16 max-w-full object-contain" />
-              ) : (
-                <span className="text-xs text-slate-400">Default Pak-Tajarat logo</span>
-              )}
-            </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0F9D58] px-4 py-2.5 text-xs font-bold text-white">
-              <Upload className="w-4 h-4" />
-              {brandingUploading === 'logo' ? 'Uploading logo…' : 'Upload Logo'}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                disabled={brandingUploading !== null}
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void uploadBrandAsset('logo', file);
-                }}
-              />
-            </label>
-            {settingsDraft.logoImageUrl && (
-              <button type="button" onClick={() => setSettingsDraft({ ...settingsDraft, logoType: 'vector', logoImageUrl: '' })} className="ml-2 text-xs font-semibold text-rose-500 hover:underline">
-                Use default logo
-              </button>
-            )}
-          </div>
-          <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 p-4 space-y-3">
-            <div>
-              <h4 className="font-bold text-sm">Browser Tab Icon (Favicon)</h4>
-              <p className="text-[11px] text-slate-500 mt-1">Upload a square PNG, WebP, SVG or ICO icon for browser tabs and bookmarks.</p>
-            </div>
-            <div className="h-24 rounded-xl bg-slate-50 dark:bg-zinc-950 flex items-center justify-center p-3">
-              <img src={settingsDraft.faviconUrl || '/favicon.svg'} alt="Favicon preview" className="h-12 w-12 object-contain" />
-            </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0F9D58] px-4 py-2.5 text-xs font-bold text-white">
-              <Upload className="w-4 h-4" />
-              {brandingUploading === 'favicon' ? 'Uploading favicon…' : 'Upload Favicon'}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,.ico"
-                disabled={brandingUploading !== null}
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void uploadBrandAsset('favicon', file);
-                }}
-              />
-            </label>
-            {settingsDraft.faviconUrl && settingsDraft.faviconUrl !== '/favicon.svg' && (
-              <button type="button" onClick={() => setSettingsDraft({ ...settingsDraft, faviconUrl: '/favicon.svg' })} className="ml-2 text-xs font-semibold text-rose-500 hover:underline">
-                Restore default icon
-              </button>
-            )}
-          </div>
-        </div>
-        <p className="text-[11px] text-slate-500">After uploading, click “Save Store Settings” below. The new branding is then stored with your website settings.</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-500 mb-1">Store Name</label>
@@ -1013,116 +726,143 @@ export const AdminOperationsTab: React.FC<AdminOperationsTabProps> = ({
         </div>
       </form>
 
-      {fullAdmin && (
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await apiRequest('/api/admin/users', {
-                  method: 'POST',
-                  body: JSON.stringify({ fullName: staffName, email: staffEmail, password: staffPassword, permissions: staffPermissions }),
-                });
-                setStaffName('');
-                setStaffEmail('');
-                setStaffPassword('');
-                setStaffPermissions(['products', 'orders']);
-                await onRefresh();
-                notify('Employee created', 'Employee can now sign in with the email and temporary password.', 'success');
-              } catch (err: any) {
-                notify('Could not create employee', err?.message || 'Please check employee details.', 'warning');
-              }
-            }}
-            className="lg:col-span-5 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs"
+      {/* Admin Staff & Role Management */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await apiRequest('/api/admin/users', {
+              method: 'POST',
+              body: JSON.stringify({
+                fullName: staffName,
+                email: staffEmail,
+                password: staffPassword,
+                role: staffRole,
+                permissions: staffPermissions,
+              }),
+            });
+            setStaffName('');
+            setStaffEmail('');
+            setStaffPassword('');
+            await onRefresh();
+            notify('Staff added', 'New admin/staff account created.', 'success');
+          }}
+          className="lg:col-span-5 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs"
+        >
+          <h3 className="font-display font-bold text-sm">Add Staff / Admin User</h3>
+          <input
+            type="text"
+            required
+            value={staffName}
+            onChange={(e) => setStaffName(e.target.value)}
+            placeholder="Staff Full Name"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent"
+          />
+          <input
+            type="email"
+            required
+            value={staffEmail}
+            onChange={(e) => setStaffEmail(e.target.value)}
+            placeholder="Email"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent"
+          />
+          <input
+            type="password"
+            required
+            minLength={6}
+            value={staffPassword}
+            onChange={(e) => setStaffPassword(e.target.value)}
+            placeholder="Temporary Password"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent"
+          />
+          <select
+            value={staffRole}
+            onChange={(e) => setStaffRole(e.target.value as any)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
           >
-            <h3 className="font-display font-bold text-sm">Create Employee Account</h3>
-            <p className="text-slate-500">Employee login ID is their email address. Create a temporary password and select only the sections they need.</p>
-            <input type="text" required value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Employee full name" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent" />
-            <input type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} placeholder="Employee email / login ID" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent" />
-            <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={staffPassword} onChange={(e) => setStaffPassword(e.target.value)} placeholder="Temporary password (min 8)" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent" />
-            <div className="pt-2 space-y-2">
-              <div className="font-bold">Give access to:</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {permissionOptions.map((option) => (
-                  <label key={option.key} className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-700 p-2">
-                    <input type="checkbox" checked={staffPermissions.includes(option.key)} onChange={(e) => setStaffPermissions((prev) => e.target.checked ? [...prev, option.key] : prev.filter((p) => p !== option.key))} className="accent-[#0F9D58]" />
-                    <span>{option.label}</span>
+            <option value="Staff">Staff (Scoped Permissions)</option>
+            <option value="Admin">Admin (Full Store)</option>
+          </select>
+          {staffRole === 'Staff' && (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-500">Allowed Modules</span>
+                <button
+                  type="button"
+                  onClick={() => setStaffPermissions(['products'])}
+                  className="text-[#0F9D58] font-semibold hover:underline"
+                >
+                  Product Listing Only
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                {['products', 'inventory', 'orders', 'customers', 'marketing', 'cms', 'reports', 'blogs'].map((perm) => (
+                  <label key={perm} className="inline-flex items-center gap-1.5 capitalize cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={staffPermissions.includes(perm)}
+                      onChange={() =>
+                        setStaffPermissions((prev) =>
+                          prev.includes(perm) ? prev.filter((x) => x !== perm) : [...prev, perm]
+                        )
+                      }
+                      className="accent-[#0F9D58]"
+                    />
+                    <span>{perm}</span>
                   </label>
                 ))}
               </div>
             </div>
-            <button type="submit" disabled={staffPassword.length < 8} className="px-4 py-2.5 rounded-xl bg-[#0F9D58] disabled:opacity-50 text-white font-bold">
-              Create Employee Login
-            </button>
-          </form>
+          )}
+          <button type="submit" className="px-4 py-2 rounded-xl bg-[#0F9D58] text-white font-bold">
+            Create Staff Account
+          </button>
+        </form>
 
-          <div className="lg:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
-            <h3 className="font-display font-bold text-sm">Employee Access Management</h3>
-            {users.filter((user: any) => user.role === 'Staff').length === 0 ? (
-              <p className="text-slate-500">No employee accounts created yet.</p>
-            ) : users.filter((user: any) => user.role === 'Staff').map((employee: any) => (
-              <div key={employee.id} className="p-3 rounded-xl border border-slate-200 dark:border-zinc-700 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-bold truncate">{employee.fullName}</div>
-                    <div className="text-slate-500 truncate">{employee.email}</div>
-                    <div className={employee.isActive === false ? 'text-rose-500 font-semibold' : 'text-emerald-600 font-semibold'}>{employee.isActive === false ? 'Deactivated' : 'Active'}</div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => { setEditingStaffId(editingStaffId === employee.id ? '' : employee.id); setEditingStaffPermissions(employee.permissions || []); }} className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 font-semibold">Edit Access</button>
-                    <button type="button" onClick={async () => { try { await apiRequest(`/api/admin/users/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: employee.isActive === false }) }); await onRefresh(); notify('Employee status updated', 'Account access status saved.', 'success'); } catch (err: any) { notify('Update failed', err?.message || 'Could not update employee.', 'warning'); } }} className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 font-semibold">{employee.isActive === false ? 'Activate' : 'Deactivate'}</button>
-                    <button type="button" onClick={() => { setResetStaffId(resetStaffId === employee.id ? '' : employee.id); setResetStaffPassword(''); }} className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 font-semibold">Reset Password</button>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {(employee.permissions || []).map((permission: string) => <span key={permission} className="px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">{permissionOptions.find((p) => p.key === permission)?.label || permission}</span>)}
-                  {!(employee.permissions || []).length && <span className="text-slate-500">No dashboard permissions assigned</span>}
-                </div>
-                {editingStaffId === employee.id && (
-                  <div className="pt-2 border-t border-slate-100 dark:border-zinc-700 space-y-2">
-                    <div className="font-bold">Update allowed sections</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {permissionOptions.map((option) => (
-                        <label key={option.key} className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-700 p-2">
-                          <input type="checkbox" checked={editingStaffPermissions.includes(option.key)} onChange={(e) => setEditingStaffPermissions((prev) => e.target.checked ? [...prev, option.key] : prev.filter((p) => p !== option.key))} className="accent-[#0F9D58]" />
-                          <span>{option.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <button type="button" onClick={async () => { try { await apiRequest(`/api/admin/users/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ permissions: editingStaffPermissions }) }); setEditingStaffId(''); await onRefresh(); notify('Access updated', 'Employee permissions saved.', 'success'); } catch (err: any) { notify('Update failed', err?.message || 'Could not save permissions.', 'warning'); } }} className="px-3 py-2 rounded-lg bg-[#0F9D58] disabled:opacity-50 text-white font-bold">Save Permissions</button>
-                  </div>
-                )}
-                {resetStaffId === employee.id && (
-                  <form onSubmit={async (e) => { e.preventDefault(); try { await apiRequest(`/api/admin/users/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ newPassword: resetStaffPassword }) }); setResetStaffId(''); setResetStaffPassword(''); notify('Password reset', 'New temporary password is ready to share securely with the employee.', 'success'); } catch (err: any) { notify('Reset failed', err?.message || 'Could not reset password.', 'warning'); } }} className="pt-2 border-t border-slate-100 dark:border-zinc-700 flex flex-wrap gap-2">
-                    <input type="password" required minLength={8} maxLength={128} value={resetStaffPassword} onChange={(e) => setResetStaffPassword(e.target.value)} placeholder="New temporary password (min 8)" className="flex-1 min-w-48 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent" />
-                    <button type="submit" disabled={resetStaffPassword.length < 8} className="px-3 py-2 rounded-lg bg-[#0F9D58] disabled:opacity-50 text-white font-bold">Set Password</button>
-                  </form>
-                )}
+        <div className="lg:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
+          <h3 className="font-display font-bold text-sm">Recent Admin Activity & Import Migration</h3>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto">
+            {activityLogs.slice(0, 10).map((log: any, idx: number) => (
+              <div key={log.id || idx} className="flex justify-between py-1 border-b border-slate-100 dark:border-zinc-800">
+                <span>
+                  <strong>{log.action}</strong> ({log.entity}) — {log.actorEmail}
+                </span>
+                <span className="text-slate-400">{log.details}</span>
               </div>
             ))}
           </div>
+          <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+            <div className="font-bold">Migrate Legacy JSON Data to MongoDB</div>
+            <textarea
+              rows={2}
+              value={importJson}
+              onChange={(e) => setImportJson(e.target.value)}
+              placeholder='Paste JSON { "products": [...], "categories": [...], "orders": [...] }'
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent font-mono"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const parsed = JSON.parse(importJson);
+                  const res = await apiRequest<{ imported: any }>('/api/admin/migrate-import', {
+                    method: 'POST',
+                    body: JSON.stringify(parsed),
+                  });
+                  setImportJson('');
+                  await onRefresh();
+                  notify('Import complete', `Imported: ${JSON.stringify(res.imported)}`, 'success');
+                } catch (err: any) {
+                  notify('Import failed', err?.message || 'Invalid JSON.', 'warning');
+                }
+              }}
+              className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold"
+            >
+              Run Import
+            </button>
+          </div>
         </div>
       </div>
-      )}
-      {fullAdmin && (
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 space-y-3 text-xs">
-        <h3 className="font-display font-bold text-sm">Recent Admin Activity & Import Migration</h3>
-        <div className="space-y-1.5 max-h-40 overflow-y-auto">
-          {activityLogs.slice(0, 10).map((log: any, idx: number) => (
-            <div key={log.id || idx} className="flex justify-between py-1 border-b border-slate-100 dark:border-zinc-800">
-              <span><strong>{log.action}</strong> ({log.entity}) — {log.actorEmail}</span>
-              <span className="text-slate-400">{log.details}</span>
-            </div>
-          ))}
-        </div>
-        <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-          <div className="font-bold">Migrate Legacy JSON Data to MongoDB</div>
-          <textarea rows={2} value={importJson} onChange={(e) => setImportJson(e.target.value)} placeholder='Paste JSON { "products": [...], "categories": [...], "orders": [...] }' className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent font-mono" />
-          <button type="button" onClick={async () => { try { const parsed = JSON.parse(importJson); const res = await apiRequest<{ imported: any }>('/api/admin/migrate-import', { method: 'POST', body: JSON.stringify(parsed) }); setImportJson(''); await onRefresh(); notify('Import complete', `Imported: ${JSON.stringify(res.imported)}`, 'success'); } catch (err: any) { notify('Import failed', err?.message || 'Invalid JSON.', 'warning'); } }} className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">Run Import</button>
-        </div>
-      </div>
-      )}
     </div>
   );
 };

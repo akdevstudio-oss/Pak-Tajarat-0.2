@@ -35,15 +35,27 @@ export const AppInstallModal: React.FC = () => {
           >
             <X className="w-4 h-4" />
           </button>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium mb-3">
-            <Smartphone className="w-3.5 h-3.5 text-[#7ED321]" />
-            <span>Pak-Tajarat Web App</span>
+          <div className="flex items-center gap-3.5 mb-2">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white p-1 shadow-md shrink-0">
+              <img
+                src={siteSettings.logoImageUrl || '/assets/aistudio/PakTijarat_Marketplace_Logo_348fa531.png'}
+                alt={siteSettings.storeName}
+                className="h-full w-full object-contain rounded-xl"
+                referrerPolicy="no-referrer"
+              />
+            </span>
+            <div>
+              <h3 className="font-display text-xl font-bold leading-tight">
+                Get the {siteSettings.storeName} App
+              </h3>
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-200 mt-0.5">
+                <Smartphone className="w-3.5 h-3.5 text-[#7ED321]" />
+                <span>Android, iPhone &amp; Desktop Web App</span>
+              </div>
+            </div>
           </div>
-          <h3 className="font-display text-xl font-bold">
-            Get the {siteSettings.storeName} App
-          </h3>
-          <p className="text-sm text-slate-200 mt-1">
-            Shop faster on Android, iPhone, or Desktop with instant order tracking & offline browsing.
+          <p className="text-sm text-slate-200 mt-2">
+            Shop faster with instant order tracking &amp; quick home-screen access.
           </p>
         </div>
 

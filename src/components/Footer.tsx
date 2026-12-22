@@ -71,6 +71,9 @@ export const Footer: React.FC = () => {
             storeName={siteSettings.storeName}
             darkText
           />
+          <p className="text-xs font-semibold text-emerald-400">
+            {siteSettings.tagline}
+          </p>
           <p className="text-xs leading-relaxed text-slate-400">
             {siteSettings.footerAbout}
           </p>
@@ -142,13 +145,25 @@ export const Footer: React.FC = () => {
             <li className="flex items-start gap-2.5">
               <Phone className="w-4 h-4 text-[#0F9D58] shrink-0 mt-0.5" />
               <div>
-                <div className="text-white font-semibold tabular-nums">{siteSettings.contactPhone}</div>
+                <a
+                  href={`https://wa.me/${siteSettings.whatsappNumber.replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-white font-semibold tabular-nums hover:text-emerald-400 transition-colors"
+                >
+                  {siteSettings.contactPhone}
+                </a>
                 <div>Mon–Sat, 9 AM – 9 PM PKT</div>
               </div>
             </li>
             <li className="flex items-start gap-2.5">
               <Mail className="w-4 h-4 text-[#0F9D58] shrink-0 mt-0.5" />
-              <span>{siteSettings.contactEmail}</span>
+              <a
+                href={`mailto:${siteSettings.contactEmail}`}
+                className="hover:text-white transition-colors break-all"
+              >
+                {siteSettings.contactEmail}
+              </a>
             </li>
             <li className="flex items-start gap-2.5">
               <MapPin className="w-4 h-4 text-[#0F9D58] shrink-0 mt-0.5" />

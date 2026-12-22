@@ -3,18 +3,18 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api"
+      "destination": "/api?__pt_path=$1"
     },
     {
       "source": "/sitemap.xml",
-      "destination": "/api"
+      "destination": "/api?__pt_seo=sitemap.xml"
     },
     {
       "source": "/robots.txt",
-      "destination": "/api"
+      "destination": "/api?__pt_seo=robots.txt"
     },
     {
-      "source": "/((?!api/|uploads/|assets/|favicon|apple-touch-icon|android-chrome|site\\.webmanifest).*)",
+      "source": "/((?!api/|uploads/|assets/|favicon|apple-touch-icon|android-chrome|og-share\\.png|manifest\\.json|site\\.webmanifest).*)",
       "destination": "/index.html"
     }
   ],

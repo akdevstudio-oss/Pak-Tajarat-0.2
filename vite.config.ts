@@ -16,7 +16,9 @@ export default defineConfig(() => {
           'favicon-16x16.png',
           'favicon-32x32.png',
           'apple-touch-icon.png',
-          'favicon.svg',
+          'android-chrome-192x192.png',
+          'android-chrome-512x512.png',
+          'og-share.png',
         ],
         manifest: false, // Use /public/site.webmanifest
         workbox: {

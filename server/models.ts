@@ -305,13 +305,13 @@ const SiteSettingsSchema = new Schema(
   {
     key: { type: String, default: 'global', unique: true },
     storeName: { type: String, default: 'Pak-Tajarat' },
-    tagline: { type: String, default: 'Everything you love, delivered across Pakistan' },
-    logoType: { type: String, enum: ['vector', 'image'], default: 'vector' },
-    logoImageUrl: { type: String, default: '' },
+    tagline: { type: String, default: 'Everything You Need, All in One Place.' },
+    logoType: { type: String, enum: ['vector', 'image'], default: 'image' },
+    logoImageUrl: { type: String, default: '/assets/aistudio/PakTijarat_Marketplace_Logo_348fa531.png' },
     faviconUrl: { type: String, default: '/favicon.ico' },
-    contactPhone: { type: String, default: '0326-1604808' },
-    whatsappNumber: { type: String, default: '923261604808' },
-    contactEmail: { type: String, default: 'support@paktajarat.pk' },
+    contactPhone: { type: String, default: '+92 3274267371' },
+    whatsappNumber: { type: String, default: '923274267371' },
+    contactEmail: { type: String, default: 'paktijaratgate@gmail.com' },
     address: { type: String, default: 'Blue Area, Sector F-6, Islamabad, Pakistan' },
     currency: { type: String, default: 'PKR' },
     shippingFee: { type: Number, default: 199 },
@@ -320,7 +320,7 @@ const SiteSettingsSchema = new Schema(
     announcementEnabled: { type: Boolean, default: false },
     announcementText: { type: String, default: 'Free nationwide shipping on orders above Rs. 2,999' },
     heroBadgeText: { type: String, default: 'Cash on delivery · 7-day returns · No minimum order' },
-    heroHeadline: { type: String, default: 'Everything you love, delivered across Pakistan' },
+    heroHeadline: { type: String, default: 'Everything You Need, All in One Place.' },
     heroSubheadline: {
       type: String,
       default: 'Quality electronics, embroidered fashion, kitchenware, and daily essentials — direct from Pak-Tajarat with nationwide Cash on Delivery.',
@@ -329,7 +329,7 @@ const SiteSettingsSchema = new Schema(
       type: [String],
       default: ['Smartwatches', 'Lawn Suits', 'Wireless Earbuds', 'Dinnerware'],
     },
-    seoTitle: { type: String, default: 'Pak-Tajarat | Everything You Love, Delivered Across Pakistan' },
+    seoTitle: { type: String, default: 'Pak-Tajarat | Everything You Need, All in One Place.' },
     seoDescription: {
       type: String,
       default: 'Shop electronics, fashion, home & kitchen, beauty, and lifestyle essentials at Pak-Tajarat with nationwide Cash on Delivery.',
@@ -409,6 +409,182 @@ const BlogSchema = new Schema(
   { timestamps: true }
 );
 
+const SecurityEventSchema = new Schema(
+  {
+    ip: { type: String, default: 'unknown', index: true },
+    type: { type: String, required: true, index: true },
+    severity: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'low', index: true },
+    path: { type: String, default: '' },
+    method: { type: String, default: 'GET' },
+    userAgent: { type: String, default: '' },
+    country: { type: String, default: 'Unknown' },
+    city: { type: String, default: '' },
+    actorEmail: { type: String, default: '' },
+    details: { type: String, default: '' },
+    resolved: { type: Boolean, default: false, index: true },
+  },
+  { timestamps: true }
+);
+
+const BlockedIpSchema = new Schema(
+  {
+    ip: { type: String, required: true, unique: true, index: true },
+    reason: { type: String, default: 'Suspicious activity detected' },
+    blockedBy: { type: String, default: 'developer' },
+    expiresAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+const TrafficLogSchema = new Schema(
+  {
+    ip: { type: String, default: 'unknown' },
+    path: { type: String, required: true, index: true },
+    method: { type: String, default: 'GET' },
+    referrer: { type: String, default: '' },
+    source: { type: String, default: 'Direct', index: true },
+    country: { type: String, default: 'Unknown', index: true },
+    city: { type: String, default: '' },
+    device: { type: String, default: 'Desktop' },
+    browser: { type: String, default: 'Other' },
+    statusCode: { type: Number, default: 200 },
+    responseMs: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+const DevConfigSchema = new Schema(
+  {
+    key: { type: String, default: 'developer', unique: true },
+    email: { type: String, default: '' },
+    passwordHash: { type: String, default: '' },
+    maintenanceMode: { type: Boolean, default: false },
+    registrationLocked: { type: Boolean, default: false },
+    strictRateLimit: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+const ErrorLogSchema = new Schema(
+  {
+    source: { type: String, enum: ['frontend', 'backend', 'api'], default: 'frontend', index: true },
+    severity: { type: String, enum: ['warning', 'error', 'critical'], default: 'error', index: true },
+    message: { type: String, required: true },
+    stack: { type: String, default: '' },
+    route: { type: String, default: '' },
+    component: { type: String, default: '' },
+    statusCode: { type: Number, default: 0 },
+    method: { type: String, default: '' },
+    ip: { type: String, default: 'unknown' },
+    userAgent: { type: String, default: '' },
+    occurrences: { type: Number, default: 1 },
+    lastSeenAt: { type: Date, default: Date.now },
+    resolved: { type: Boolean, default: false, index: true },
+  },
+  { timestamps: true }
+);
+
+const GuardianProjectSchema = new Schema(
+  {
+    projectId: { type: String, required: true, unique: true, index: true },
+    name: { type: String, required: true },
+    type: { type: String, enum: ['ecommerce', 'school', 'business', 'saas', 'custom'], default: 'ecommerce' },
+    domain: { type: String, default: '' },
+    mode: { type: String, enum: ['monitor', 'safe_auto', 'approval'], default: 'approval' },
+    model: { type: String, enum: ['gemini-helium', 'gemini-3.5-flash-lite'], default: 'gemini-helium' },
+    killSwitch: { type: Boolean, default: false },
+    samplingRate: { type: Number, default: 0.25 },
+    perfBudgetMs: { type: Number, default: 500 },
+    githubRepo: { type: String, default: '' },
+    vercelProjectId: { type: String, default: '' },
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+const GuardianRepairSchema = new Schema(
+  {
+    repairId: { type: String, required: true, unique: true, index: true },
+    projectId: { type: String, default: 'pak-tajarat-main', index: true },
+    errorId: { type: String, default: '', index: true },
+    title: { type: String, required: true },
+    mode: { type: String, enum: ['monitor', 'safe_auto', 'approval'], default: 'approval' },
+    riskLevel: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium' },
+    requiresApproval: { type: Boolean, default: true },
+    status: { type: String, default: 'queued', index: true },
+    rootCause: { type: String, default: '' },
+    diagnosis: { type: String, default: '' },
+    repairStrategy: { type: String, default: '' },
+    targetFiles: { type: [String], default: [] },
+    diffPreview: { type: String, default: '' },
+    testResults: { type: Schema.Types.Mixed, default: [] },
+    confidence: { type: Number, default: 0 },
+    githubBranch: { type: String, default: '' },
+    githubPrUrl: { type: String, default: '' },
+    deploymentUrl: { type: String, default: '' },
+    rollbackFromId: { type: String, default: '' },
+    auditTrail: { type: [Schema.Types.Mixed], default: [] },
+    estimatedTokens: { type: Number, default: 0 },
+    errorMessage: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+const GuardianPerfSchema = new Schema(
+  {
+    projectId: { type: String, default: 'pak-tajarat-main', index: true },
+    route: { type: String, default: '/' },
+    lcp: { type: Number, default: 0 },
+    inp: { type: Number, default: 0 },
+    cls: { type: Number, default: 0 },
+    ttfb: { type: Number, default: 0 },
+    apiLatencyMs: { type: Number, default: 0 },
+    memoryMb: { type: Number, default: 0 },
+    overheadMs: { type: Number, default: 0 },
+    device: { type: String, default: 'Desktop' },
+  },
+  { timestamps: true }
+);
+
+const GuardianNotificationSchema = new Schema(
+  {
+    projectId: { type: String, default: 'pak-tajarat-main', index: true },
+    type: { type: String, required: true },
+    severity: { type: String, enum: ['info', 'warning', 'error', 'critical'], default: 'info', index: true },
+    title: { type: String, required: true },
+    message: { type: String, required: true },
+    actionTab: { type: String, default: 'guardian-overview' },
+    read: { type: Boolean, default: false, index: true },
+  },
+  { timestamps: true }
+);
+
+const GuardianAuditSchema = new Schema(
+  {
+    projectId: { type: String, default: 'pak-tajarat-main', index: true },
+    actor: { type: String, default: 'ak-ai-guardian' },
+    action: { type: String, required: true },
+    entityType: { type: String, default: 'system' },
+    entityId: { type: String, default: '' },
+    details: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+const GuardianUsageSchema = new Schema(
+  {
+    projectId: { type: String, default: 'pak-tajarat-main', index: true },
+    model: { type: String, default: 'gemini-helium' },
+    promptChars: { type: Number, default: 0 },
+    outputChars: { type: Number, default: 0 },
+    estimatedTokens: { type: Number, default: 0 },
+    latencyMs: { type: Number, default: 0 },
+    status: { type: String, default: 'ok' },
+    errorCode: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
 export const UserModel: mongoose.Model<any> = mongoose.models.User || mongoose.model('User', UserSchema);
 export const CategoryModel: mongoose.Model<any> = mongoose.models.Category || mongoose.model('Category', CategorySchema);
 export const BrandModel: mongoose.Model<any> = mongoose.models.Brand || mongoose.model('Brand', BrandSchema);
@@ -426,3 +602,14 @@ export const ActivityLogModel: mongoose.Model<any> = mongoose.models.ActivityLog
 export const MediaAssetModel: mongoose.Model<any> = mongoose.models.MediaAsset || mongoose.model('MediaAsset', MediaAssetSchema);
 export const NewsletterModel: mongoose.Model<any> = mongoose.models.Newsletter || mongoose.model('Newsletter', NewsletterSchema);
 export const BlogModel: mongoose.Model<any> = mongoose.models.Blog || mongoose.model('Blog', BlogSchema);
+export const SecurityEventModel: mongoose.Model<any> = mongoose.models.SecurityEvent || mongoose.model('SecurityEvent', SecurityEventSchema);
+export const BlockedIpModel: mongoose.Model<any> = mongoose.models.BlockedIp || mongoose.model('BlockedIp', BlockedIpSchema);
+export const TrafficLogModel: mongoose.Model<any> = mongoose.models.TrafficLog || mongoose.model('TrafficLog', TrafficLogSchema);
+export const DevConfigModel: mongoose.Model<any> = mongoose.models.DevConfig || mongoose.model('DevConfig', DevConfigSchema);
+export const ErrorLogModel: mongoose.Model<any> = mongoose.models.ErrorLog || mongoose.model('ErrorLog', ErrorLogSchema);
+export const GuardianProjectModel: mongoose.Model<any> = mongoose.models.GuardianProject || mongoose.model('GuardianProject', GuardianProjectSchema);
+export const GuardianRepairModel: mongoose.Model<any> = mongoose.models.GuardianRepair || mongoose.model('GuardianRepair', GuardianRepairSchema);
+export const GuardianPerfModel: mongoose.Model<any> = mongoose.models.GuardianPerf || mongoose.model('GuardianPerf', GuardianPerfSchema);
+export const GuardianNotificationModel: mongoose.Model<any> = mongoose.models.GuardianNotification || mongoose.model('GuardianNotification', GuardianNotificationSchema);
+export const GuardianAuditModel: mongoose.Model<any> = mongoose.models.GuardianAudit || mongoose.model('GuardianAudit', GuardianAuditSchema);
+export const GuardianUsageModel: mongoose.Model<any> = mongoose.models.GuardianUsage || mongoose.model('GuardianUsage', GuardianUsageSchema);

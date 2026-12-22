@@ -751,7 +751,7 @@ export const SEED_COUPONS = [
 export const SEED_BANNERS = [
   {
     id: 'ban-hero-1',
-    title: 'Everything you love, delivered across Pakistan',
+    title: 'Everything You Need, All in One Place.',
     subtitle: 'Official Pak-Tajarat Storefront',
     description: 'Shop curated electronics, embroidered fashion, kitchenware, and skincare with verified quality and nationwide Cash on Delivery.',
     badge: 'Cash on delivery · 7-day returns · No minimum order',
@@ -795,13 +795,13 @@ export const SEED_HOMEPAGE_SECTIONS = [
 export const SEED_SITE_SETTINGS = {
   key: 'global',
   storeName: 'Pak-Tajarat',
-  tagline: 'Everything you love, delivered across Pakistan',
-  logoType: 'vector',
-  logoImageUrl: '',
+  tagline: 'Everything You Need, All in One Place.',
+  logoType: 'image',
+  logoImageUrl: '/assets/aistudio/PakTijarat_Marketplace_Logo_348fa531.png',
   faviconUrl: '/favicon.ico',
-  contactPhone: '0326-1604808',
-  whatsappNumber: '923261604808',
-  contactEmail: 'support@paktajarat.pk',
+  contactPhone: '+92 3274267371',
+  whatsappNumber: '923274267371',
+  contactEmail: 'paktijaratgate@gmail.com',
   address: 'Blue Area, Sector F-6, Islamabad, Pakistan',
   currency: 'PKR',
   shippingFee: 199,
@@ -810,11 +810,11 @@ export const SEED_SITE_SETTINGS = {
   announcementEnabled: false,
   announcementText: 'Free nationwide Cash on Delivery on orders above Rs. 2,999 — Use code PAK10 for 10% off!',
   heroBadgeText: 'Cash on delivery · 7-day returns · No minimum order',
-  heroHeadline: 'Everything you love, delivered across Pakistan',
+  heroHeadline: 'Everything You Need, All in One Place.',
   heroSubheadline:
     'Quality electronics, embroidered fashion, kitchenware, and daily essentials — direct from Pak-Tajarat with nationwide Cash on Delivery.',
   heroTrendingTags: ['Smartwatches', 'Lawn Suits', 'Wireless Earbuds', 'Dinnerware'],
-  seoTitle: 'Pak-Tajarat | Everything You Love, Delivered Across Pakistan',
+  seoTitle: 'Pak-Tajarat | Everything You Need, All in One Place.',
   seoDescription:
     'Shop quality electronics, Pakistani lawn suits, home & kitchen essentials, and skincare with nationwide Cash on Delivery and 7-day easy returns.',
   seoKeywords: 'Pak-Tajarat, online shopping Pakistan, Cash on Delivery, electronics, lawn suits',
@@ -835,7 +835,7 @@ export const SEED_STATIC_PAGES = [
     slug: 'contact',
     title: 'Contact Pak-Tajarat Support',
     content:
-      'Our customer care team operates Monday to Saturday, 9:00 AM – 9:00 PM PKT.\n\nHelpline & WhatsApp: 0326-1604808\nEmail: support@paktajarat.pk\nHead Office: Blue Area, Sector F-6, Islamabad, Pakistan.',
+      'Our customer care team operates Monday to Saturday, 9:00 AM – 9:00 PM PKT.\n\nHelpline & WhatsApp: +92 3274267371\nEmail: paktijaratgate@gmail.com\nHead Office: Blue Area, Sector F-6, Islamabad, Pakistan.',
     metaTitle: 'Contact Us | Pak-Tajarat',
     metaDescription: 'Reach Pak-Tajarat customer support via phone, WhatsApp, or email.',
   },
@@ -859,7 +859,7 @@ export const SEED_STATIC_PAGES = [
     slug: 'refund',
     title: '7-Day Return & Refund Policy',
     content:
-      'Shop with peace of mind. If your parcel arrives damaged, defective, or differs from your order, submit a return request within 7 days of delivery through My Orders or our helpline (0326-1604808).\n\nOnce verified, we arrange complimentary reverse pickup and issue a replacement or full refund within 3–5 working days.',
+      'Shop with peace of mind. If your parcel arrives damaged, defective, or differs from your order, submit a return request within 7 days of delivery through My Orders or our helpline (+92 3274267371).\n\nOnce verified, we arrange complimentary reverse pickup and issue a replacement or full refund within 3–5 working days.',
     metaTitle: '7-Day Return & Refund Policy | Pak-Tajarat',
     metaDescription: 'Details on Pak-Tajarat 7-day easy returns, exchanges, and refunds.',
   },

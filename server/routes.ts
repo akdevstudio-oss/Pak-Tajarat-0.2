@@ -6,13 +6,18 @@ import {
   AuthenticatedRequest,
   clearSessionCookie,
   createSessionToken,
+  hashPassword,
   rateLimitAuth,
+  requireAdmin,
   requireAuth,
+  requirePermission,
   setSessionCookie,
   verifyPassword,
 } from './auth';
 import { ORDER_STATUSES, store } from './store';
 import { createR2PresignedUpload, deleteObjectFromR2, getObjectFromR2, getR2Status, uploadBufferToR2 } from './r2';
+import { getDevConfig, logAppError, logSecurityEvent } from './security';
+import { recordPerfSample } from './guardianEngine';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -21,56 +26,12 @@ const upload = multer({
 
 function sanitizeUser(user: any) {
   if (!user) return null;
-  const { passwordHash: _p, sessionVersion: _sessionVersion, ...safe } = user;
+  const { passwordHash: _p, ...safe } = user;
   return safe;
 }
 
-const STAFF_PERMISSION_KEYS = [
-  'products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'blogs',
-] as const;
-
 export function createApiRouter() {
   const router = express.Router();
-
-  const requireLiveAdmin = async (req: AuthenticatedRequest, res: any, next: any) => {
-    try {
-      if (!req.sessionUser) return res.status(401).json({ error: 'Admin authentication required.' });
-      const user = await store.findUserById(req.sessionUser.userId);
-      if (!user || user.isActive === false) {
-        clearSessionCookie(res);
-        return res.status(401).json({ error: 'This admin account is inactive or no longer exists. Please sign in again.' });
-      }
-      if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) {
-        return res.status(403).json({ error: 'Administrative access is not enabled for this account.' });
-      }
-      if ((user.sessionVersion || 0) !== (req.sessionUser.sessionVersion || 0)) {
-        clearSessionCookie(res);
-        return res.status(401).json({ error: 'Your session expired after a security update. Please sign in again.' });
-      }
-      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [],
-        sessionVersion: user.sessionVersion || 0 };
-      next();
-    } catch (err) { next(err); }
-  };
-
-  const requireLivePermission = (permission: string) => async (req: AuthenticatedRequest, res: any, next: any) => {
-    try {
-      if (!req.sessionUser) return res.status(401).json({ error: 'Admin authentication required.' });
-      const user = await store.findUserById(req.sessionUser.userId);
-      if (!user || user.isActive === false) {
-        clearSessionCookie(res);
-        return res.status(401).json({ error: 'This admin account is inactive or no longer exists. Please sign in again.' });
-      }
-      if ((user.sessionVersion || 0) !== (req.sessionUser.sessionVersion || 0)) {
-        clearSessionCookie(res);
-        return res.status(401).json({ error: 'Your session expired after a security update. Please sign in again.' });
-      }
-      req.sessionUser = { ...req.sessionUser, email: user.email, fullName: user.fullName, role: user.role, permissions: user.permissions || [], sessionVersion: user.sessionVersion || 0 };
-      if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) return res.status(403).json({ error: 'Administrative access is not enabled for this account.' });
-      if (user.role === 'Admin' || user.role === 'Super Admin' || (user.permissions || []).includes(permission)) return next();
-      return res.status(403).json({ error: `Permission '${permission}' is required.` });
-    } catch (err) { next(err); }
-  };
 
   // ---------------- HEALTH & STOREFRONT BOOTSTRAP ----------------
   router.get('/health', (_req, res) => {
@@ -79,6 +40,64 @@ export function createApiRouter() {
       service: 'pak-tajarat-api',
       db: getDbStatus(),
       storage: getR2Status(),
+    });
+  });
+
+  // Public rate-limited client error/bug reporter (sanitized & bounded)
+  const clientErrorSchema = z.object({
+    source: z.enum(['frontend', 'api']).optional().default('frontend'),
+    severity: z.enum(['warning', 'error', 'critical']).optional().default('error'),
+    message: z.string().trim().min(1).max(500),
+    stack: z.string().max(3000).optional().default(''),
+    route: z.string().max(200).optional().default(''),
+    component: z.string().max(120).optional().default(''),
+    statusCode: z.number().int().min(0).max(599).optional().default(0),
+    method: z.string().max(12).optional().default(''),
+  });
+
+  router.post('/telemetry/error', rateLimitAuth(40, 5 * 60 * 1000), async (req, res) => {
+    try {
+      const parsed = clientErrorSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ ok: false });
+      await logAppError({
+        req,
+        source: parsed.data.source,
+        severity: parsed.data.severity,
+        message: parsed.data.message,
+        stack: parsed.data.stack,
+        route: parsed.data.route,
+        component: parsed.data.component,
+        statusCode: parsed.data.statusCode,
+        method: parsed.data.method,
+      });
+      res.status(202).json({ ok: true });
+    } catch {
+      res.status(202).json({ ok: false });
+    }
+  });
+
+  // Public rate-limited, zero-blocking Core Web Vitals telemetry endpoint
+  const clientPerfSchema = z.object({
+    route: z.string().max(140).optional().default('/'),
+    lcp: z.number().min(0).max(60000).optional().default(0),
+    inp: z.number().min(0).max(15000).optional().default(0),
+    cls: z.number().min(0).max(10).optional().default(0),
+    ttfb: z.number().min(0).max(30000).optional().default(0),
+    apiLatencyMs: z.number().min(0).max(30000).optional().default(0),
+    overheadMs: z.number().min(0).max(5000).optional().default(0),
+    device: z.string().max(24).optional().default('Desktop'),
+  });
+
+  router.post('/telemetry/perf', rateLimitAuth(60, 5 * 60 * 1000), (req, res) => {
+    const parsed = clientPerfSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(202).json({ ok: false });
+    }
+    const payload = parsed.data;
+    // Respond immediately so visitor navigation/unload never waits
+    res.status(202).json({ ok: true });
+    setImmediate(() => {
+      void recordPerfSample(payload).catch(() => undefined);
     });
   });
 
@@ -133,6 +152,10 @@ export function createApiRouter() {
 
   router.post('/auth/register', rateLimitAuth(20), async (req, res) => {
     try {
+      const devCfg = await getDevConfig();
+      if (devCfg.registrationLocked) {
+        return res.status(403).json({ error: 'New account registration is temporarily paused by site security.' });
+      }
       const parsed = registerSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid signup input.' });
@@ -154,7 +177,6 @@ export function createApiRouter() {
         fullName: user.fullName,
         role: user.role,
         permissions: user.permissions || [],
-        sessionVersion: user.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       res.status(201).json({ user: sanitizeUser(user), token });
@@ -176,6 +198,13 @@ export function createApiRouter() {
       }
       const user = await store.findUserByEmail(parsed.data.email);
       if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+        void logSecurityEvent({
+          req,
+          type: 'failed_login',
+          severity: 'medium',
+          actorEmail: parsed.data.email,
+          details: 'Invalid customer sign-in credentials',
+        });
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
       if (user.isActive === false) {
@@ -187,32 +216,12 @@ export function createApiRouter() {
         fullName: user.fullName,
         role: user.role,
         permissions: user.permissions || [],
-        sessionVersion: user.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       res.json({ user: sanitizeUser(user), token });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Sign in failed.' });
     }
-  });
-
-  router.post('/auth/change-password', requireAuth, rateLimitAuth(8), async (req: AuthenticatedRequest, res) => {
-    const schema = z.object({
-      currentPassword: z.string().min(1),
-      newPassword: z.string().min(8).max(128),
-      confirmPassword: z.string().min(8).max(128),
-    }).refine((v) => v.newPassword === v.confirmPassword, { message: 'New passwords do not match.' });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid password details.' });
-    const user = await store.findUserById(req.sessionUser!.userId);
-    if (!user || user.isActive === false) return res.status(401).json({ error: 'Account is unavailable. Please sign in again.' });
-    if (!verifyPassword(parsed.data.currentPassword, user.passwordHash)) return res.status(400).json({ error: 'Current password is incorrect.' });
-    const updatedUser = await store.updateUser(user.id, { newPassword: parsed.data.newPassword });
-    if (!updatedUser) return res.status(500).json({ error: 'Could not save the new password.' });
-    const token = createSessionToken({ userId: updatedUser.id, email: updatedUser.email, fullName: updatedUser.fullName, role: updatedUser.role, permissions: updatedUser.permissions || [], sessionVersion: updatedUser.sessionVersion || 0 });
-    setSessionCookie(res, token);
-    await store.logActivity({ actorId: user.id, actorEmail: user.email, actorRole: user.role, action: 'CHANGE_PASSWORD', entity: 'Auth', details: 'Account password changed by account owner.' });
-    res.json({ ok: true, token });
   });
 
   router.post('/auth/logout', (_req, res) => {
@@ -233,25 +242,9 @@ export function createApiRouter() {
   });
 
   router.get('/auth/admin-status', async (_req, res) => {
-    const db = getDbStatus();
-    const hasAdmin = db.connected ? await store.hasAnyAdmin() : false;
-    const adminEmail = (
-      process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
-      process.env.ADMIN_EMAIL?.trim() ||
-      'akdevstudiosolutions@gmail.com'
-    ).toLowerCase();
+    const hasAdmin = await store.hasAnyAdmin();
     res.json({
       hasAdmin,
-      dbConnected: db.connected,
-      dbProvider: db.provider,
-      dbMessage: db.message,
-      adminEmail,
-      sessionReady: Boolean(
-        process.env.PAK_TAJARAT_SESSION_SECRET?.trim() ||
-        process.env.JWT_SECRET?.trim() ||
-        process.env.MONGODB_URI?.trim() ||
-        process.env.MONGODB_URL?.trim()
-      ),
       passcodeConfigured: Boolean(
         process.env.PAK_TAJARAT_ADMIN_PASSWORD?.trim() || process.env.ADMIN_PASSCODE?.trim()
       ),
@@ -266,9 +259,6 @@ export function createApiRouter() {
 
   router.post('/auth/claim-admin', rateLimitAuth(10), async (req, res) => {
     try {
-      if (process.env.NODE_ENV === 'production' && !getDbStatus().connected) {
-        return res.status(503).json({ error: 'Admin setup is temporarily unavailable because the production database is not connected.' });
-      }
       const hasAdmin = await store.hasAnyAdmin();
       if (hasAdmin) {
         return res.status(403).json({ error: 'Super Admin already configured. Please sign in.' });
@@ -276,14 +266,6 @@ export function createApiRouter() {
       const parsed = claimAdminSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid admin details.' });
-      }
-      const allowedAdminEmail = (
-        process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
-        process.env.ADMIN_EMAIL?.trim() ||
-        'akdevstudiosolutions@gmail.com'
-      ).toLowerCase();
-      if (parsed.data.email.toLowerCase() !== allowedAdminEmail) {
-        return res.status(403).json({ error: 'Use the configured owner email to create the first Super Admin account.' });
       }
       const existing = await store.findUserByEmail(parsed.data.email);
       let adminUser: any;
@@ -310,7 +292,6 @@ export function createApiRouter() {
         fullName: adminUser.fullName,
         role: adminUser.role,
         permissions: adminUser.permissions || [],
-        sessionVersion: adminUser.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       await store.logActivity({
@@ -329,18 +310,79 @@ export function createApiRouter() {
 
   router.post('/auth/admin-login', rateLimitAuth(12), async (req, res) => {
     try {
-      if (process.env.NODE_ENV === 'production' && !getDbStatus().connected) {
-        return res.status(503).json({ error: 'Admin login is temporarily unavailable because the production database is not connected.' });
-      }
       const parsed = loginSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: 'Valid admin email and password are required.' });
       }
-      const user = await store.findUserByEmail(parsed.data.email);
-      if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+
+      const submittedEmail = parsed.data.email.trim().toLowerCase();
+      const submittedPassword = parsed.data.password;
+      const envAdminEmail = (
+        process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
+        process.env.ADMIN_EMAIL?.trim() ||
+        ''
+      ).toLowerCase();
+      const envAdminPass =
+        process.env.PAK_TAJARAT_ADMIN_PASSWORD?.trim() ||
+        process.env.ADMIN_PASSCODE?.trim() ||
+        '';
+      const matchesEnvAdmin = Boolean(
+        envAdminPass &&
+          submittedPassword === envAdminPass &&
+          (!envAdminEmail || submittedEmail === envAdminEmail)
+      );
+
+      let user = await store.findUserByEmail(submittedEmail);
+      const allPermissions = [
+        'products',
+        'orders',
+        'inventory',
+        'customers',
+        'marketing',
+        'cms',
+        'reports',
+        'settings',
+        'staff',
+        'blogs',
+      ];
+
+      if (matchesEnvAdmin) {
+        if (!user) {
+          user = await store.createUser({
+            fullName: 'Pak-Tajarat Super Admin',
+            email: submittedEmail,
+            phone: '+92 3274267371',
+            password: submittedPassword,
+            role: 'Super Admin',
+            permissions: allPermissions,
+          });
+        } else if (!verifyPassword(submittedPassword, user.passwordHash) || !['Staff', 'Admin', 'Super Admin'].includes(user.role)) {
+          user = await store.updateUser(user.id, {
+            role: 'Super Admin',
+            permissions: allPermissions,
+            newPassword: submittedPassword,
+            isActive: true,
+          });
+        }
+      } else if (!user || !verifyPassword(submittedPassword, user.passwordHash)) {
+        void logSecurityEvent({
+          req,
+          type: 'failed_login',
+          severity: 'high',
+          actorEmail: submittedEmail,
+          details: 'Failed admin panel sign-in attempt',
+        });
         return res.status(401).json({ error: 'Invalid admin credentials.' });
       }
+
       if (!['Staff', 'Admin', 'Super Admin'].includes(user.role)) {
+        void logSecurityEvent({
+          req,
+          type: 'unauthorized_access',
+          severity: 'high',
+          actorEmail: submittedEmail,
+          details: 'Customer account attempted to sign in to Admin panel',
+        });
         return res.status(403).json({ error: 'This account does not have administrative privileges.' });
       }
       if (user.isActive === false) {
@@ -352,7 +394,6 @@ export function createApiRouter() {
         fullName: user.fullName,
         role: user.role,
         permissions: user.permissions || [],
-        sessionVersion: user.sessionVersion || 0,
       });
       setSessionCookie(res, token);
       await store.logActivity({
@@ -547,15 +588,19 @@ export function createApiRouter() {
     idempotencyKey: z.string().trim().max(100).optional(),
   });
 
-  router.post('/orders', async (req: AuthenticatedRequest, res) => {
+  router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
+      const devCfg = await getDevConfig();
+      if (devCfg.maintenanceMode) {
+        return res.status(503).json({ error: 'Store checkout is temporarily paused for maintenance. Please try again shortly.' });
+      }
       const parsed = createOrderSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid checkout information.' });
       }
       const order = await store.createOrder({
-        userId: req.sessionUser?.userId || 'guest',
-        customerEmail: req.sessionUser?.email || parsed.data.shippingAddress.email || '',
+        userId: req.sessionUser!.userId,
+        customerEmail: req.sessionUser!.email || parsed.data.shippingAddress.email || '',
         items: parsed.data.items,
         shippingAddress: parsed.data.shippingAddress,
         couponCode: parsed.data.couponCode,
@@ -628,7 +673,7 @@ export function createApiRouter() {
     if (!user || !verifyPassword(parsed.data.currentPassword, user.passwordHash)) {
       return res.status(400).json({ error: 'Current password is incorrect.' });
     }
-    await store.updateUser(user.id, { newPassword: parsed.data.newPassword });
+    await store.updateUser(user.id, { passwordHash: hashPassword(parsed.data.newPassword) });
     res.json({ ok: true });
   });
 
@@ -673,8 +718,13 @@ export function createApiRouter() {
   });
 
   // ---------------- ADMIN API ROUTES ----------------
-  router.get('/admin/overview', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
+  router.get('/admin/overview', requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
+      const role = req.sessionUser!.role;
+      const perms = new Set(req.sessionUser!.permissions || []);
+      const isFullAdmin = role === 'Super Admin' || role === 'Admin';
+      const can = (p: string) => isFullAdmin || perms.has(p);
+
       const [
         products,
         categories,
@@ -692,50 +742,59 @@ export function createApiRouter() {
         inventoryLogs,
         activityLogs,
       ] = await Promise.all([
-        store.listProducts({ includeDrafts: true, includeCostPrice: true }),
-        store.listCategories(true),
-        store.listBrands(),
-        store.listOrders(),
-        store.listUsers(),
-        store.listCoupons(false),
-        store.listReviews({ onlyApproved: false }),
-        store.listBanners(false),
-        store.listHomepageSections(),
+        can('products') || can('inventory') || can('reports')
+          ? store.listProducts({ includeDrafts: true, includeCostPrice: isFullAdmin || can('reports') })
+          : Promise.resolve([]),
+        can('products') ? store.listCategories(true) : Promise.resolve([]),
+        can('products') ? store.listBrands() : Promise.resolve([]),
+        can('orders') || can('reports') ? store.listOrders() : Promise.resolve([]),
+        can('customers') || can('staff') ? store.listUsers() : Promise.resolve([]),
+        can('marketing') ? store.listCoupons(false) : Promise.resolve([]),
+        can('products') ? store.listReviews({ onlyApproved: false }) : Promise.resolve([]),
+        can('cms') ? store.listBanners(false) : Promise.resolve([]),
+        can('cms') ? store.listHomepageSections() : Promise.resolve([]),
         store.getSiteSettings(),
-        store.listStaticPages(),
-        store.listBlogs(false),
-        store.listMediaAssets(),
-        store.listInventoryLogs(),
-        store.listActivityLogs(),
+        can('cms') ? store.listStaticPages() : Promise.resolve([]),
+        can('blogs') || can('cms') ? store.listBlogs(false) : Promise.resolve([]),
+        can('products') || can('cms') ? store.listMediaAssets() : Promise.resolve([]),
+        can('inventory') ? store.listInventoryLogs() : Promise.resolve([]),
+        isFullAdmin || can('settings') ? store.listActivityLogs() : Promise.resolve([]),
       ]);
 
-      const actor = req as AuthenticatedRequest;
-      const isFullAdmin = actor.sessionUser?.role === 'Admin' || actor.sessionUser?.role === 'Super Admin';
-      const can = (key: string) => isFullAdmin || Boolean(actor.sessionUser?.permissions?.includes(key));
       res.json({
-        products: can('products') || can('inventory') || can('reports') ? (isFullAdmin ? products : products.map((product: any) => { const { costPrice: _costPrice, ...safeProduct } = product; return safeProduct; })) : [],
-        categories: can('products') ? categories : [],
-        brands: can('products') ? brands : [],
-        orders: can('orders') || can('reports') ? orders : [],
-        users: isFullAdmin ? users : can('customers') ? users.filter((user: any) => user.role === 'Customer') : [],
-        coupons: can('marketing') ? coupons : [],
-        reviews: can('products') ? reviews : [],
-        banners: can('cms') ? banners : [],
-        homepageSections: can('cms') ? homepageSections : [],
-        siteSettings: can('settings') ? siteSettings : {},
-        staticPages: can('cms') ? staticPages : [],
-        blogs: can('blogs') ? blogs : [],
-        mediaAssets: can('products') || can('cms') || can('blogs') ? mediaAssets : [],
-        inventoryLogs: can('inventory') ? inventoryLogs : [],
-        activityLogs: isFullAdmin ? activityLogs : [],
-        systemStatus: can('settings') ? { db: getDbStatus(), storage: getR2Status() } : {},
+        products,
+        categories,
+        brands,
+        orders,
+        users,
+        coupons,
+        reviews,
+        banners,
+        homepageSections,
+        siteSettings,
+        staticPages,
+        blogs,
+        mediaAssets,
+        inventoryLogs,
+        activityLogs,
+        accessScope: {
+          role,
+          isFullAdmin,
+          permissions: Array.from(perms),
+        },
+        systemStatus: isFullAdmin || can('settings')
+          ? {
+              db: getDbStatus(),
+              storage: getR2Status(),
+            }
+          : null,
       });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Failed to load admin overview.' });
     }
   });
 
-  router.post('/admin/products', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/products', requireAdmin, requirePermission('products'), async (req: AuthenticatedRequest, res) => {
     try {
       const product = await store.upsertProduct(req.body, req.sessionUser!.email);
       await store.logActivity({
@@ -747,28 +806,22 @@ export function createApiRouter() {
         entityId: product.id,
         details: product.name,
       });
-      const responseProduct = req.sessionUser!.role === 'Staff'
-        ? (({ costPrice: _costPrice, ...safeProduct }: any) => safeProduct)(product)
-        : product;
-      res.status(201).json({ product: responseProduct });
+      res.status(201).json({ product });
     } catch (err: any) {
       res.status(400).json({ error: err?.message || 'Failed to save product.' });
     }
   });
 
-  router.patch('/admin/products/:id/stock', requireLiveAdmin, requireLivePermission('inventory'), async (req: AuthenticatedRequest, res) => {
+  router.patch('/admin/products/:id/stock', requireAdmin, requirePermission('inventory'), async (req: AuthenticatedRequest, res) => {
     const stock = Number(req.body?.stock);
     const reason = String(req.body?.reason || 'Manual stock adjustment');
     if (Number.isNaN(stock) || stock < 0) return res.status(400).json({ error: 'Invalid stock count.' });
     const product = await store.adjustProductStock(req.params.id, stock, reason, req.sessionUser!.email);
     if (!product) return res.status(404).json({ error: 'Product not found.' });
-    const responseProduct = req.sessionUser!.role === 'Staff'
-      ? (({ costPrice: _costPrice, ...safeProduct }: any) => safeProduct)(product)
-      : product;
-    res.json({ product: responseProduct });
+    res.json({ product });
   });
 
-  router.delete('/admin/products/:id', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
+  router.delete('/admin/products/:id', requireAdmin, requirePermission('products'), async (req: AuthenticatedRequest, res) => {
     await store.deleteProduct(req.params.id);
     await store.logActivity({
       actorId: req.sessionUser!.userId,
@@ -781,27 +834,27 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.post('/admin/categories', requireLiveAdmin, requireLivePermission('products'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/categories', requireAdmin, requirePermission('products'), async (req: AuthenticatedRequest, res) => {
     const category = await store.upsertCategory(req.body);
     res.status(201).json({ category });
   });
 
-  router.delete('/admin/categories/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
+  router.delete('/admin/categories/:id', requireAdmin, requirePermission('products'), async (req, res) => {
     await store.deleteCategory(req.params.id);
     res.json({ ok: true });
   });
 
-  router.post('/admin/brands', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
+  router.post('/admin/brands', requireAdmin, requirePermission('products'), async (req, res) => {
     const brand = await store.upsertBrand(req.body);
     res.status(201).json({ brand });
   });
 
-  router.delete('/admin/brands/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
+  router.delete('/admin/brands/:id', requireAdmin, requirePermission('products'), async (req, res) => {
     await store.deleteBrand(req.params.id);
     res.json({ ok: true });
   });
 
-  router.patch('/admin/orders/:id/status', requireLiveAdmin, requireLivePermission('orders'), async (req: AuthenticatedRequest, res) => {
+  router.patch('/admin/orders/:id/status', requireAdmin, requirePermission('orders'), async (req: AuthenticatedRequest, res) => {
     const schema = z.object({
       status: z.enum(ORDER_STATUSES as unknown as [string, ...string[]]).optional(),
       trackingNumber: z.string().max(80).optional(),
@@ -826,42 +879,42 @@ export function createApiRouter() {
     res.json({ order });
   });
 
-  router.post('/admin/coupons', requireLiveAdmin, requireLivePermission('marketing'), async (req, res) => {
+  router.post('/admin/coupons', requireAdmin, requirePermission('marketing'), async (req, res) => {
     const coupon = await store.upsertCoupon(req.body);
     res.status(201).json({ coupon });
   });
 
-  router.delete('/admin/coupons/:codeOrId', requireLiveAdmin, requireLivePermission('marketing'), async (req, res) => {
+  router.delete('/admin/coupons/:codeOrId', requireAdmin, requirePermission('marketing'), async (req, res) => {
     await store.deleteCoupon(req.params.codeOrId);
     res.json({ ok: true });
   });
 
-  router.patch('/admin/reviews/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
+  router.patch('/admin/reviews/:id', requireAdmin, requirePermission('products'), async (req, res) => {
     const review = await store.toggleReviewApproval(req.params.id, Boolean(req.body?.isApproved));
     res.json({ review });
   });
 
-  router.delete('/admin/reviews/:id', requireLiveAdmin, requireLivePermission('products'), async (req, res) => {
+  router.delete('/admin/reviews/:id', requireAdmin, requirePermission('products'), async (req, res) => {
     await store.deleteReview(req.params.id);
     res.json({ ok: true });
   });
 
-  router.post('/admin/banners', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
+  router.post('/admin/banners', requireAdmin, requirePermission('cms'), async (req, res) => {
     const banner = await store.upsertBanner(req.body);
     res.status(201).json({ banner });
   });
 
-  router.delete('/admin/banners/:id', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
+  router.delete('/admin/banners/:id', requireAdmin, requirePermission('cms'), async (req, res) => {
     await store.deleteBanner(req.params.id);
     res.json({ ok: true });
   });
 
-  router.put('/admin/homepage-sections', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
+  router.put('/admin/homepage-sections', requireAdmin, requirePermission('cms'), async (req, res) => {
     const sections = await store.saveHomepageSections(Array.isArray(req.body?.sections) ? req.body.sections : []);
     res.json({ homepageSections: sections });
   });
 
-  router.put('/admin/settings', requireLiveAdmin, requireLivePermission('settings'), async (req: AuthenticatedRequest, res) => {
+  router.put('/admin/settings', requireAdmin, requirePermission('settings'), async (req: AuthenticatedRequest, res) => {
     const siteSettings = await store.updateSiteSettings(req.body);
     await store.logActivity({
       actorId: req.sessionUser!.userId,
@@ -873,7 +926,7 @@ export function createApiRouter() {
     res.json({ siteSettings });
   });
 
-  router.put('/admin/pages/:slug', requireLiveAdmin, requireLivePermission('cms'), async (req, res) => {
+  router.put('/admin/pages/:slug', requireAdmin, requirePermission('cms'), async (req, res) => {
     const page = await store.upsertStaticPage({
       slug: req.params.slug,
       title: req.body?.title || req.params.slug,
@@ -884,72 +937,67 @@ export function createApiRouter() {
     res.json({ page });
   });
 
-  router.post('/admin/blogs', requireLiveAdmin, requireLivePermission('blogs'), async (req, res) => {
+  router.post('/admin/blogs', requireAdmin, requirePermission('blogs'), async (req, res) => {
     const blog = await store.upsertBlog(req.body);
     res.status(201).json({ blog });
   });
 
-  router.delete('/admin/blogs/:id', requireLiveAdmin, requireLivePermission('blogs'), async (req, res) => {
+  router.delete('/admin/blogs/:id', requireAdmin, requirePermission('blogs'), async (req, res) => {
     await store.deleteBlog(req.params.id);
     res.json({ ok: true });
   });
 
-  router.post('/admin/users', requireLiveAdmin, requireLivePermission('staff'), async (req: AuthenticatedRequest, res) => {
-    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) return res.status(403).json({ error: 'Only an administrator can create employee accounts.' });
+  router.post('/admin/users', requireAdmin, requirePermission('staff'), async (req: AuthenticatedRequest, res) => {
     const schema = z.object({
-      fullName: z.string().trim().min(2).max(100),
-      email: z.string().trim().email().max(150),
-      password: z.string().min(8).max(128),
-      permissions: z.array(z.enum(STAFF_PERMISSION_KEYS)).max(STAFF_PERMISSION_KEYS.length).default([]),
+      fullName: z.string().trim().min(2),
+      email: z.string().trim().email(),
+      password: z.string().min(6),
+      role: z.enum(['Staff', 'Admin', 'Super Admin', 'Customer']),
+      permissions: z.array(z.string()).optional().default([]),
     });
     const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid employee details.' });
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid user data.' });
+    if (parsed.data.role === 'Super Admin' && req.sessionUser!.role !== 'Super Admin') {
+      return res.status(403).json({ error: 'Only Super Admin can assign the Super Admin role.' });
+    }
     const exists = await store.findUserByEmail(parsed.data.email);
-    if (exists) return res.status(409).json({ error: 'An account with this email already exists.' });
-    const created = await store.createUser({ ...parsed.data, role: 'Staff' });
-    await store.logActivity({ actorId: req.sessionUser!.userId, actorEmail: req.sessionUser!.email, actorRole: req.sessionUser!.role, action: 'CREATE_EMPLOYEE', entity: 'User', entityId: created.id, details: `Created employee ${created.email}` });
+    if (exists) return res.status(409).json({ error: 'Email already exists.' });
+    const created = await store.createUser(parsed.data);
     res.status(201).json({ user: sanitizeUser(created) });
   });
 
-  router.patch('/admin/users/:id', requireLiveAdmin, requireLivePermission('staff'), async (req: AuthenticatedRequest, res) => {
-    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) return res.status(403).json({ error: 'Only an administrator can manage employee accounts.' });
-    const target = await store.findUserById(req.params.id);
-    if (!target) return res.status(404).json({ error: 'Employee not found.' });
-    if (target.role === 'Super Admin' || (target.role === 'Admin' && req.sessionUser!.role !== 'Super Admin')) return res.status(403).json({ error: 'You cannot modify this administrator account.' });
-    if (target.id === req.sessionUser!.userId && req.body?.isActive === false) return res.status(400).json({ error: 'You cannot deactivate your own account.' });
-    const schema = z.object({
+  router.patch('/admin/users/:id', requireAdmin, requirePermission('staff'), async (req: AuthenticatedRequest, res) => {
+    const safeSchema = z.object({
       fullName: z.string().trim().min(2).max(100).optional(),
-      permissions: z.array(z.enum(STAFF_PERMISSION_KEYS)).max(STAFF_PERMISSION_KEYS.length).optional(),
+      role: z.enum(['Customer', 'Staff', 'Admin', 'Super Admin']).optional(),
+      permissions: z.array(z.string()).optional(),
       isActive: z.boolean().optional(),
-      newPassword: z.string().min(8).max(128).optional(),
-    }).strict();
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid employee update.' });
-    if (target.role !== 'Staff' && parsed.data.permissions) return res.status(403).json({ error: 'Only Staff accounts can receive scoped permissions.' });
-    const updated = await store.updateUser(target.id, parsed.data);
-    await store.logActivity({ actorId: req.sessionUser!.userId, actorEmail: req.sessionUser!.email, actorRole: req.sessionUser!.role, action: 'UPDATE_EMPLOYEE', entity: 'User', entityId: target.id, details: `Updated employee ${target.email}` });
+      newPassword: z.string().min(6).max(128).optional(),
+    });
+    const parsed = safeSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid user update payload.' });
+    if (parsed.data.role === 'Super Admin' && req.sessionUser!.role !== 'Super Admin') {
+      return res.status(403).json({ error: 'Only Super Admin can promote to Super Admin.' });
+    }
+    const updated = await store.updateUser(req.params.id, parsed.data);
     res.json({ user: sanitizeUser(updated) });
   });
 
-  router.delete('/admin/users/:id', requireLiveAdmin, requireLivePermission('staff'), async (req: AuthenticatedRequest, res) => {
-    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) return res.status(403).json({ error: 'Only an administrator can remove employee accounts.' });
+  router.delete('/admin/users/:id', requireAdmin, requirePermission('staff'), async (req: AuthenticatedRequest, res) => {
     const target = await store.findUserById(req.params.id);
-    if (!target) return res.status(404).json({ error: 'Employee not found.' });
-    if (target.role !== 'Staff') return res.status(403).json({ error: 'Only Staff accounts can be removed here.' });
-    await store.deleteUser(target.id);
+    if (target?.role === 'Super Admin' && req.sessionUser!.role !== 'Super Admin') {
+      return res.status(403).json({ error: 'Only Super Admin can remove a Super Admin account.' });
+    }
+    await store.deleteUser(req.params.id);
     res.json({ ok: true });
   });
 
   // ---------------- CLOUDFLARE R2 MEDIA UPLOAD ----------------
-  router.post('/admin/media/upload', requireLiveAdmin, upload.single('file'), async (req: AuthenticatedRequest, res) => {
+  router.post('/admin/media/upload', requireAdmin, upload.single('file'), async (req: AuthenticatedRequest, res) => {
     try {
       const file = (req as any).file;
       if (!file) return res.status(400).json({ error: 'No image file provided.' });
       const folder = String(req.body?.folder || 'products');
-      const requiredPermission = folder === 'branding' ? 'settings' : folder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(folder) ? 'cms' : 'products';
-      if (req.sessionUser?.role === 'Staff' && !(req.sessionUser.permissions || []).includes(requiredPermission)) {
-        return res.status(403).json({ error: `Permission '${requiredPermission}' is required to upload into this folder.` });
-      }
       const altText = String(req.body?.altText || '');
       const uploaded = await uploadBufferToR2({
         buffer: file.buffer,
@@ -972,19 +1020,14 @@ export function createApiRouter() {
     }
   });
 
-  router.post('/admin/media/presign', requireLiveAdmin, async (req, res) => {
+  router.post('/admin/media/presign', requireAdmin, async (req, res) => {
     try {
       const { fileName, mimeType, sizeBytes, folder } = req.body || {};
-      const uploadFolder = String(folder || 'products');
-      const requiredPermission = uploadFolder === 'branding' ? 'settings' : uploadFolder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(uploadFolder) ? 'cms' : 'products';
-      if (req.sessionUser?.role === 'Staff' && !(req.sessionUser.permissions || []).includes(requiredPermission)) {
-        return res.status(403).json({ error: `Permission '${requiredPermission}' is required to upload into this folder.` });
-      }
       const presigned = await createR2PresignedUpload({
         fileName: String(fileName || 'upload.webp'),
         mimeType: String(mimeType || 'image/webp'),
         sizeBytes: Number(sizeBytes || 1000),
-        folder: uploadFolder,
+        folder: String(folder || 'products'),
       });
       if (!presigned) {
         return res.json({ supported: false, message: 'R2 credentials not set; use /api/admin/media/upload fallback.' });
@@ -1013,23 +1056,15 @@ export function createApiRouter() {
     }
   });
 
-  router.delete('/admin/media/:id', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
-    const assets = await store.listMediaAssets();
-    const target = assets.find((asset: any) => asset.id === req.params.id);
-    if (!target) return res.status(404).json({ error: 'Media asset not found.' });
-    const requiredPermission = target.folder === 'blogs' ? 'blogs' : ['banners', 'cms'].includes(target.folder) ? 'cms' : 'products';
-    if (req.sessionUser!.role === 'Staff' && !(req.sessionUser!.permissions || []).includes(requiredPermission)) {
-      return res.status(403).json({ error: 'You do not have permission to delete this media asset.' });
-    }
+  router.delete('/admin/media/:id', requireAdmin, async (req, res) => {
     const deleted = await store.deleteMediaAsset(req.params.id);
-    if (deleted?.key) await deleteObjectFromR2(deleted.key).catch(() => undefined);
+    if (deleted?.key) {
+      await deleteObjectFromR2(deleted.key).catch(() => undefined);
+    }
     res.json({ ok: true });
   });
 
-  router.post('/admin/migrate-import', requireLiveAdmin, async (req: AuthenticatedRequest, res) => {
-    if (!['Admin', 'Super Admin'].includes(req.sessionUser!.role)) {
-      return res.status(403).json({ error: 'Only an administrator can import legacy data.' });
-    }
+  router.post('/admin/migrate-import', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const summary = await store.importData(req.body || {}, req.sessionUser!.email);
     res.json({ ok: true, imported: summary });
   });

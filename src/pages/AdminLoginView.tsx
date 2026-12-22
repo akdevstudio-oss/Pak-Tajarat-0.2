@@ -9,8 +9,6 @@ export const AdminLoginView: React.FC = () => {
 
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [hasAdmin, setHasAdmin] = useState(true);
-  const [dbConnected, setDbConnected] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
   const [fullName, setFullName] = useState('Pak-Tajarat Super Admin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,23 +16,9 @@ export const AdminLoginView: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    apiRequest<{
-      hasAdmin: boolean;
-      dbConnected?: boolean;
-      dbMessage?: string;
-      adminEmail?: string;
-    }>('/api/auth/admin-status')
-      .then((res) => {
-        setHasAdmin(res.hasAdmin);
-        setDbConnected(res.dbConnected ?? true);
-        setStatusMessage(res.dbMessage || '');
-        if (res.adminEmail) setEmail(res.adminEmail);
-      })
-      .catch((err: any) => {
-        setHasAdmin(true);
-        setDbConnected(false);
-        setStatusMessage(err?.message || 'Could not verify the production database.');
-      })
+    apiRequest<{ hasAdmin: boolean }>('/api/auth/admin-status')
+      .then((res) => setHasAdmin(res.hasAdmin))
+      .catch(() => setHasAdmin(true))
       .finally(() => setCheckingStatus(false));
   }, []);
 
@@ -60,7 +44,12 @@ export const AdminLoginView: React.FC = () => {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
-          <Logo logoType={siteSettings.logoType} logoImageUrl={siteSettings.logoImageUrl} storeName={siteSettings.storeName} darkText />
+          <Logo
+            logoType={siteSettings.logoType}
+            logoImageUrl={siteSettings.logoImageUrl}
+            storeName={siteSettings.storeName}
+            darkText
+          />
           <button
             type="button"
             onClick={() => setCurrentView('home', '/')}
@@ -97,15 +86,7 @@ export const AdminLoginView: React.FC = () => {
             </div>
           )}
 
-          {!checkingStatus && !dbConnected && (
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
-              <strong className="block mb-1">Admin login is temporarily unavailable</strong>
-              The 0.2 production database is not connected. Sign-in and first-time admin setup are disabled so an account is not accidentally created in temporary memory.
-              {statusMessage && <span className="block mt-2 text-amber-100/80">{statusMessage}</span>}
-            </div>
-          )}
-
-          {!checkingStatus && dbConnected && (
+          {!checkingStatus && (
             <form onSubmit={handleSubmit} className="space-y-4">
               {!hasAdmin && (
                 <div>

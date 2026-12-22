@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { Bell, X } from 'lucide-react';
 import { StoreProvider, useStore } from './context/StoreContext';
+import { reportClientError } from './services/errorReporter';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
@@ -26,6 +27,12 @@ const AdminDashboardView = React.lazy(() =>
 );
 const AdminLoginView = React.lazy(() =>
   import('./pages/AdminLoginView').then((m) => ({ default: m.AdminLoginView }))
+);
+const DeveloperLoginView = React.lazy(() =>
+  import('./pages/DeveloperLoginView').then((m) => ({ default: m.DeveloperLoginView }))
+);
+const DeveloperConsoleView = React.lazy(() =>
+  import('./pages/DeveloperConsoleView').then((m) => ({ default: m.DeveloperConsoleView }))
 );
 const AboutView = React.lazy(() => import('./pages/AboutView').then((m) => ({ default: m.AboutView })));
 const ContactView = React.lazy(() => import('./pages/ContactView').then((m) => ({ default: m.ContactView })));
@@ -61,6 +68,15 @@ const AppContent: React.FC = () => {
       }, 3200);
     });
   }, [notifications]);
+
+  // Isolated Developer Console Shell (/21360)
+  if (currentView === 'dev-login' || currentView === 'dev-dashboard') {
+    return (
+      <React.Suspense fallback={<PageSkeletonLoader />}>
+        {currentView === 'dev-dashboard' ? <DeveloperConsoleView /> : <DeveloperLoginView />}
+      </React.Suspense>
+    );
+  }
 
   // Isolated Admin Shell
   if (currentView === 'admin-login' || currentView === 'admin-dashboard') {
@@ -116,7 +132,7 @@ const AppContent: React.FC = () => {
   const activeToasts = notifications.filter((n) => !n.read && visibleToasts.includes(n.id));
 
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col overflow-x-clip">
       <Header />
 
       <main className="flex-1 w-full">
@@ -130,7 +146,7 @@ const AppContent: React.FC = () => {
       <ImageZoomModal />
 
       {/* Toast Notifications */}
-      <div className="fixed bottom-5 right-5 z-50 space-y-2.5 max-w-xs sm:max-w-sm w-full pointer-events-none">
+      <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 z-[60] space-y-2.5 sm:max-w-sm sm:w-full pointer-events-none">
         {activeToasts.slice(0, 3).map((toast) => (
           <div
             key={toast.id}
@@ -179,6 +195,14 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[App ErrorBoundary]:', error, errorInfo);
+    reportClientError({
+      source: 'frontend',
+      severity: 'critical',
+      message: error?.message || 'React UI crash caught by ErrorBoundary',
+      stack: `${error?.stack || ''}\n${errorInfo?.componentStack || ''}`,
+      component: 'ErrorBoundary',
+      route: typeof window !== 'undefined' ? window.location.pathname : '/',
+    });
   }
 
   resetError = () => {

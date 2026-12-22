@@ -112,7 +112,7 @@ export async function initializeStore(): Promise<void> {
   const adminEmail = (
     process.env.PAK_TAJARAT_ADMIN_EMAIL?.trim() ||
     process.env.ADMIN_EMAIL?.trim() ||
-    'akdevstudiosolutions@gmail.com'
+    'admin@paktajarat.pk'
   ).toLowerCase();
 
   if (!isMongoConnected()) {
@@ -121,7 +121,7 @@ export async function initializeStore(): Promise<void> {
         id: 'usr-super-admin',
         fullName: 'Pak-Tajarat Super Admin',
         email: adminEmail,
-        phone: '0326-1604808',
+        phone: '+92 3274267371',
         passwordHash: hashPassword(adminPass),
         role: 'Super Admin',
         permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
@@ -190,25 +190,26 @@ export async function initializeStore(): Promise<void> {
       await OrderModel.insertMany(SEED_SAMPLE_ORDERS.map(({ id: _id, ...rest }) => rest));
     }
     if (adminPass) {
-      const resetRequested = process.env.PAK_TAJARAT_ADMIN_FORCE_RESET?.trim().toLowerCase() === 'true';
-      const existingByEmail = await UserModel.findOne({ email: adminEmail });
-      if (existingByEmail && (resetRequested || !(await UserModel.exists({ role: { $in: ['Super Admin', 'Admin'] } })))) {
-        existingByEmail.fullName = existingByEmail.fullName || 'Pak-Tajarat Super Admin';
-        existingByEmail.role = 'Super Admin';
-        existingByEmail.permissions = ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'];
-        existingByEmail.passwordHash = hashPassword(adminPass);
-        existingByEmail.isActive = true;
-        await existingByEmail.save();
-      } else if (!existingByEmail && (resetRequested || !(await UserModel.exists({ role: { $in: ['Super Admin', 'Admin'] } })))) {
-        await UserModel.create({
-          fullName: 'Pak-Tajarat Super Admin',
-          email: adminEmail,
-          phone: '0326-1604808',
-          passwordHash: hashPassword(adminPass),
-          role: 'Super Admin',
-          permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
-          isActive: true,
-        });
+      const existingAdmin = await UserModel.findOne({ role: { $in: ['Super Admin', 'Admin'] } }).lean();
+      if (!existingAdmin) {
+        const existingByEmail = await UserModel.findOne({ email: adminEmail });
+        if (existingByEmail) {
+          existingByEmail.role = 'Super Admin';
+          existingByEmail.permissions = ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'];
+          existingByEmail.passwordHash = hashPassword(adminPass);
+          existingByEmail.isActive = true;
+          await existingByEmail.save();
+        } else {
+          await UserModel.create({
+            fullName: 'Pak-Tajarat Super Admin',
+            email: adminEmail,
+            phone: '+92 3274267371',
+            passwordHash: hashPassword(adminPass),
+            role: 'Super Admin',
+            permissions: ['products', 'orders', 'inventory', 'customers', 'marketing', 'cms', 'reports', 'settings', 'staff', 'blogs'],
+            isActive: true,
+          });
+        }
       }
     }
   } catch (err) {
@@ -293,17 +294,11 @@ export const store = {
       delete safePatch.newPassword;
     }
     if (isMongoConnected()) {
-      if (safePatch.passwordHash || typeof safePatch.isActive === 'boolean') {
-        const current = await UserModel.findById(id).select('sessionVersion').lean();
-        if (!current) return null;
-        safePatch.sessionVersion = Number((current as any).sessionVersion || 0) + 1;
-      }
       const doc = await UserModel.findByIdAndUpdate(id, { $set: safePatch }, { new: true });
       return doc ? docToObj(doc) : null;
     }
     const idx = memory.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
-    if (safePatch.passwordHash || typeof safePatch.isActive === 'boolean') safePatch.sessionVersion = Number(memory.users[idx].sessionVersion || 0) + 1;
     memory.users[idx] = { ...memory.users[idx], ...safePatch, updatedAt: new Date().toISOString() };
     return memory.users[idx];
   },
@@ -314,11 +309,10 @@ export const store = {
       return docs.map((d) => {
         const obj = docToObj(d);
         delete obj.passwordHash;
-        delete obj.sessionVersion;
         return obj;
       });
     }
-    return memory.users.map(({ passwordHash: _p, sessionVersion: _sessionVersion, ...rest }) => rest);
+    return memory.users.map(({ passwordHash: _p, ...rest }) => rest);
   },
 
   async deleteUser(id: string) {

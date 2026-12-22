@@ -24,6 +24,8 @@ export type ActiveView =
   | 'profile'
   | 'admin-dashboard'
   | 'admin-login'
+  | 'dev-login'
+  | 'dev-dashboard'
   | 'blog'
   | 'blog-details'
   | 'not-found'

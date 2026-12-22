@@ -4,8 +4,19 @@ import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import { connectMongoDB } from './db';
 import { initializeStore } from './store';
-import { attachSession, requireAdmin, verifyCsrfForCookieMutation } from './auth';
+import { attachSession, requireAdmin, setRateLimitListener, verifyCsrfForCookieMutation } from './auth';
 import { createApiRouter, renderSitemapXml } from './routes';
+import { createDevRouter } from './devRoutes';
+import {
+  blockedIpMiddleware,
+  expressErrorCaptureMiddleware,
+  logSecurityEvent,
+  securityHeadersMiddleware,
+  setErrorEnqueuedListener,
+  threatDetectionMiddleware,
+  trafficTrackerMiddleware,
+} from './security';
+import { enqueueErrorForAnalysis, getGuardianProject } from './guardianEngine';
 
 let initPromise: Promise<void> | null = null;
 
@@ -26,8 +37,44 @@ export function createExpressApp() {
   const app = express();
 
   app.set('trust proxy', 1);
+  app.use(securityHeadersMiddleware);
+  app.use(blockedIpMiddleware);
   app.use(cookieParser());
   app.use(express.json({ limit: '4mb' }));
+  app.use(threatDetectionMiddleware);
+  app.use(trafficTrackerMiddleware);
+
+  // Hook rate-limit lockouts into the live security monitor
+  setRateLimitListener((req, ip, attempts) => {
+    void logSecurityEvent({
+      req,
+      ip,
+      type: 'rate_limited',
+      severity: 'high',
+      details: `Blocked brute-force attempt (${attempts} hits on ${req.path})`,
+    });
+  });
+
+  // Zero-impact async hook: enqueue critical errors into AK AI Guardian when active
+  setErrorEnqueuedListener((errRec) => {
+    setImmediate(() => {
+      void (async () => {
+        const proj = await getGuardianProject();
+        if (proj.killSwitch || proj.mode === 'monitor') return;
+        await enqueueErrorForAnalysis({
+          projectId: proj.projectId,
+          errorId: errRec.id,
+          source: errRec.source,
+          severity: errRec.severity,
+          message: errRec.message,
+          stack: errRec.stack,
+          route: errRec.route,
+          component: errRec.component,
+          actor: 'auto-detector',
+        });
+      })().catch(() => undefined);
+    });
+  });
 
   // Serve locally uploaded media assets safely when R2 is not configured
   app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
@@ -92,7 +139,8 @@ Respond ONLY with JSON matching:
     }
   });
 
-  // Core e-commerce & admin API routes
+  // Core e-commerce, admin & isolated developer API routes
+  app.use('/api/dev', createDevRouter());
   app.use('/api', createApiRouter());
 
   // Dynamic SEO Sitemap & Robots
@@ -118,6 +166,8 @@ Respond ONLY with JSON matching:
       .header('Content-Type', 'text/plain')
       .send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: ${origin.replace(/\/$/, '')}/sitemap.xml\n`);
   });
+
+  app.use(expressErrorCaptureMiddleware);
 
   return app;
 }

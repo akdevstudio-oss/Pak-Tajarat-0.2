@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   Globe,
@@ -54,15 +53,15 @@ export const Header: React.FC = () => {
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
-    const previousOverflow = document.body.style.overflow;
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileMenuOpen(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
     };
-    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [mobileMenuOpen]);
 
@@ -74,23 +73,28 @@ export const Header: React.FC = () => {
     about: language === 'ur' ? 'ہمارے بارے میں' : 'About Us',
     blog: language === 'ur' ? 'بلاگ' : 'Blog',
     track: language === 'ur' ? 'آرڈر ٹریک' : 'Track Order',
+    contact: language === 'ur' ? 'رابطہ کریں' : 'Contact Support',
     shopNow: language === 'ur' ? 'ابھی خریدیں' : 'Shop Now',
     download: language === 'ur' ? 'ایپ ڈاؤن لوڈ' : 'Download the App',
+    categories: language === 'ur' ? 'کیٹیگریز' : 'Shop by Category',
+    account: language === 'ur' ? 'میرا اکاؤنٹ' : 'My Account',
+    signIn: language === 'ur' ? 'لاگ ان' : 'Sign In',
     langBadge: language === 'ur' ? 'EN' : 'اردو',
   };
 
   return (
+    <>
     <header className="sticky top-0 z-50 w-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-zinc-800">
       {/* Optional Admin-Controlled Announcement Bar */}
       {siteSettings.announcementEnabled && siteSettings.announcementText && (
-        <div className="bg-[#0A174E] text-white text-xs font-medium py-1.5 px-4 text-center">
+        <div className="bg-[#0A174E] text-white text-[11px] sm:text-xs font-medium py-1.5 px-3 text-center leading-snug">
           {siteSettings.announcementText}
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand Logo + Single-Line Navigation */}
-        <div className="flex items-center gap-2 sm:gap-7 min-w-0 flex-1">
+        <div className="flex items-center gap-7 min-w-0">
           <button
             type="button"
             onClick={() => setCurrentView('home', '/')}
@@ -298,7 +302,7 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Right: Utility Icons, Urdu/EN Pill, Download the App CTA */}
-        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={toggleDarkMode}
@@ -317,7 +321,7 @@ export const Header: React.FC = () => {
                 setCurrentView('auth', '/auth');
               }
             }}
-            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors relative"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors relative"
             aria-label="Account & Wishlist"
             title={currentUser ? currentUser.fullName : 'Sign in'}
           >
@@ -330,7 +334,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setCartDrawerOpen(true)}
-            className="relative inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
             aria-label="Open shopping cart"
           >
             <ShoppingBag className="w-[18px] h-[18px]" />
@@ -362,145 +366,195 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="lg:hidden inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+            className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-800 dark:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 active:scale-95 transition-all"
             aria-label="Open mobile menu"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
           >
             <Menu className="w-5 h-5" />
           </button>
         </div>
       </div>
+    </header>
 
-      {/* Mobile Navigation Drawer: portal keeps fixed positioning viewport-relative */}
-      {mobileMenuOpen && createPortal(
-        <div className="fixed inset-0 z-[100] lg:hidden flex">
+      {/* Mobile Navigation Drawer rendered outside backdrop-blur header so fixed inset-0 covers full viewport */}
+      {mobileMenuOpen && (
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile Navigation"
+          className="fixed inset-0 z-[70] lg:hidden flex justify-end"
+        >
           <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-[min(22rem,88vw)] bg-white dark:bg-zinc-950 h-full min-h-0 shadow-2xl flex flex-col overflow-y-auto overscroll-contain p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-zinc-800">
-              <Logo storeName={siteSettings.storeName} />
+          <div className="relative z-10 w-[86vw] max-w-[340px] h-dvh bg-white dark:bg-zinc-950 shadow-2xl flex flex-col border-l border-slate-200 dark:border-zinc-800">
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-zinc-800 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setCurrentView('home', '/');
+                }}
+                className="focus:outline-none"
+                aria-label="Pak-Tajarat Home"
+              >
+                <Logo
+                  logoType={siteSettings.logoType}
+                  logoImageUrl={siteSettings.logoImageUrl}
+                  storeName={siteSettings.storeName}
+                />
+              </button>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                aria-label="Close mobile menu"
+                className="h-10 w-10 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="py-4 space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigateToCategory('all');
-                }}
-                className="w-full text-left px-3 py-2.5 rounded-lg font-semibold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-900"
-              >
-                All Products
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setCurrentView('track-order', '/track-order');
-                }}
-                className="w-full text-left px-3 py-2.5 rounded-lg font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900"
-              >
-                Track Order
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setCurrentView('about', '/about');
-                }}
-                className="w-full text-left px-3 py-2.5 rounded-lg font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900"
-              >
-                About Us
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setCurrentView('blog', '/blog');
-                }}
-                className="w-full text-left px-3 py-2.5 rounded-lg font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900"
-              >
-                Blog
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setCurrentView('contact', '/contact');
-                }}
-                className="w-full text-left px-3 py-2.5 rounded-lg font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900"
-              >
-                Contact Support
-              </button>
+            {/* Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-5">
+              {/* Primary Navigation */}
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigateToCategory('all');
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-semibold text-sm text-slate-900 dark:text-white bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 transition-colors"
+                >
+                  <span>{t.products}</span>
+                  <ArrowRight className="w-4 h-4 text-[#0F9D58]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setCurrentView('track-order', '/track-order');
+                  }}
+                  className="w-full flex items-center gap-2.5 text-left px-3.5 py-3 rounded-xl font-medium text-sm text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors"
+                >
+                  <PackageSearch className="w-4 h-4 text-slate-500" />
+                  <span>{t.track}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setCurrentView('about', '/about');
+                  }}
+                  className="w-full text-left px-3.5 py-3 rounded-xl font-medium text-sm text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors"
+                >
+                  {t.about}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setCurrentView('blog', '/blog');
+                  }}
+                  className="w-full text-left px-3.5 py-3 rounded-xl font-medium text-sm text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors"
+                >
+                  {t.blog}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setCurrentView('contact', '/contact');
+                  }}
+                  className="w-full text-left px-3.5 py-3 rounded-xl font-medium text-sm text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors"
+                >
+                  {t.contact}
+                </button>
+              </nav>
+
+              {/* Categories List */}
+              <div className="pt-4 border-t border-slate-100 dark:border-zinc-800">
+                <div className="px-3.5 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  {t.categories}
+                </div>
+                <div className="space-y-0.5">
+                  {categories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigateToCategory(cat.name);
+                      }}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors"
+                    >
+                      <span className="truncate pr-2">{cat.name}</span>
+                      <span className="text-xs text-slate-400 tabular-nums shrink-0">
+                        {cat.productCount ?? products.filter((p) => p.category === cat.name).length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 dark:border-zinc-800">
-              <div className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Shop by Category
-              </div>
-              <div className="space-y-1">
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      navigateToCategory(cat.name);
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900"
-                  >
-                    <span>{cat.name}</span>
-                    <span className="text-xs text-slate-400 tabular-nums">{cat.productCount ?? ''}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-auto pt-5 space-y-2.5 border-t border-slate-100 dark:border-zinc-800">
+            {/* Pinned Bottom Actions */}
+            <div className="px-4 py-4 space-y-2.5 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50 shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   setAppInstallModalOpen(true);
                 }}
-                className="w-full py-2.5 px-4 rounded-full bg-[#7ED321] text-slate-950 font-bold text-sm flex items-center justify-center gap-2"
+                className="w-full py-3 px-4 rounded-full bg-[#7ED321] hover:bg-[#70be1b] text-slate-950 font-display font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <Smartphone className="w-4 h-4" />
-                <span>Download the App</span>
+                <span>{t.download}</span>
               </button>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    setCurrentView(currentUser ? 'profile' : 'auth');
+                    setCurrentView(
+                      currentUser ? 'profile' : 'auth',
+                      currentUser ? '/profile' : '/auth'
+                    );
                   }}
-                  className="flex-1 py-2 px-3 rounded-lg border border-slate-200 dark:border-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-200 flex items-center justify-center gap-1.5"
+                  className="flex-1 h-10 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-semibold text-slate-800 dark:text-zinc-200 flex items-center justify-center gap-1.5"
                 >
-                  <Heart className="w-3.5 h-3.5" />
-                  <span>{currentUser ? 'My Account' : 'Sign In'}</span>
+                  {currentUser ? (
+                    <UserIcon className="w-3.5 h-3.5" />
+                  ) : (
+                    <Heart className="w-3.5 h-3.5" />
+                  )}
+                  <span className="truncate">{currentUser ? t.account : t.signIn}</span>
                 </button>
                 <button
                   type="button"
                   onClick={toggleLanguage}
-                  className="py-2 px-3 rounded-lg border border-slate-200 dark:border-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-200"
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-semibold text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  {t.langBadge}
+                  <Globe className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{t.langBadge}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleDarkMode}
+                  aria-label="Toggle color theme"
+                  className="h-10 w-10 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center shrink-0"
+                >
+                  {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
               </div>
             </div>
           </div>
-        </div>,
-        document.body
+        </div>
       )}
-    </header>
+    </>
   );
 };

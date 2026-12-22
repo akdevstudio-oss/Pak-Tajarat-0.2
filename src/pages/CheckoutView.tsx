@@ -1,5 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { Banknote, CheckCircle2, Lock, Printer, ShieldCheck, Truck } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Banknote,
+  CheckCircle2,
+  Lock,
+  Mail,
+  Phone,
+  Printer,
+  ShieldCheck,
+  Truck,
+  User as UserIcon,
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiRequest } from '../services/api';
 import { Order } from '../shared/types';
@@ -23,6 +34,9 @@ export const CheckoutView: React.FC = () => {
     cartTotal,
     activeCoupon,
     currentUser,
+    isAuthLoading,
+    loginCustomer,
+    registerCustomer,
     clearCart,
     refreshStorefront,
     refreshCustomerOrders,
@@ -30,6 +44,15 @@ export const CheckoutView: React.FC = () => {
     lastPlacedOrder,
     setLastPlacedOrder,
   } = useStore();
+
+  const authCardRef = useRef<HTMLDivElement>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('register');
+  const [authFullName, setAuthFullName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPhone, setAuthPhone] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   const defaultAddr = currentUser?.addresses?.[0];
   const [fullName, setFullName] = useState(defaultAddr?.fullName || currentUser?.fullName || '');
@@ -44,14 +67,60 @@ export const CheckoutView: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(lastPlacedOrder);
 
+  // Auto-populate checkout form fields right after the customer signs in or signs up
+  useEffect(() => {
+    if (!currentUser) return;
+    const saved = currentUser.addresses?.[0];
+    setFullName((prev) => prev || saved?.fullName || currentUser.fullName || '');
+    setPhone((prev) => prev || saved?.phone || currentUser.phone || '');
+    setEmail((prev) => prev || currentUser.email || '');
+    if (saved?.city) setCity((prev) => prev || saved.city);
+    if (saved?.province) setProvince((prev) => prev || saved.province);
+    if (saved?.addressLine) setAddressLine((prev) => prev || saved.addressLine);
+    if (saved?.zipCode) setZipCode((prev) => prev || saved.zipCode);
+  }, [currentUser]);
+
   const idempotencyKey = useMemo(
     () => `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
     []
   );
 
+  const handleInlineAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSubmitting(true);
+    try {
+      if (authMode === 'login') {
+        await loginCustomer(authEmail, authPassword);
+      } else {
+        await registerCustomer({
+          fullName: authFullName,
+          email: authEmail,
+          phone: authPhone,
+          password: authPassword,
+        });
+      }
+      setAuthPassword('');
+      setErrorMsg('');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Authentication failed. Please check your details.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const scrollToAuthGate = () => {
+    setErrorMsg('Please sign in or create an account to place your Cash on Delivery order.');
+    authCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0 || submitting) return;
+    if (!currentUser) {
+      scrollToAuthGate();
+      return;
+    }
     setErrorMsg('');
     setSubmitting(true);
 
@@ -218,13 +287,168 @@ export const CheckoutView: React.FC = () => {
         Secure Cash on Delivery Checkout
       </h1>
 
-      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Customer Shipping Details */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Left Column: Mandatory Login/Signup Gate OR Customer Shipping Details */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-6 space-y-4">
-            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
-              Delivery Details
-            </h2>
+          {!isAuthLoading && !currentUser ? (
+            <div
+              ref={authCardRef}
+              className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-6 sm:p-7 space-y-5 shadow-xs"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-[#0F9D58] flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                    Sign in or Create Account to Order
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                    An account is required to place your Cash on Delivery order, track delivery updates, and manage returns. Your Order Summary stays saved on the right.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-zinc-950">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setAuthError('');
+                  }}
+                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${
+                    authMode === 'register'
+                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Create Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError('');
+                  }}
+                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${
+                    authMode === 'login'
+                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Sign In
+                </button>
+              </div>
+
+              {(authError || errorMsg) && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-xs font-semibold">
+                  {authError || errorMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleInlineAuth} className="space-y-4">
+                {authMode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                        Full Name *
+                      </label>
+                      <div className="relative">
+                        <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          required
+                          value={authFullName}
+                          onChange={(e) => setAuthFullName(e.target.value)}
+                          placeholder="Ayesha Khan"
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                        Phone Number
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="tel"
+                          value={authPhone}
+                          onChange={(e) => setAuthPhone(e.target.value)}
+                          placeholder="03XX-XXXXXXX"
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                      Email Address *
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        value={authEmail}
+                        onChange={(e) => setAuthEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                      Password *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-transparent text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full py-3 px-4 rounded-xl bg-[#0F9D58] hover:bg-[#0B7B44] disabled:bg-slate-300 text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>
+                    {authSubmitting
+                      ? 'Please wait...'
+                      : authMode === 'register'
+                      ? 'Create Account & Continue Checkout'
+                      : 'Sign In & Continue Checkout'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form id="checkout-order-form" onSubmit={handleSubmitOrder} className="space-y-6">
+              <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                    Delivery Details
+                  </h2>
+                  {currentUser && (
+                    <span className="text-xs text-slate-500 dark:text-zinc-400">
+                      Signed in as <strong className="text-slate-800 dark:text-zinc-200">{currentUser.email}</strong>
+                    </span>
+                  )}
+                </div>
 
             {errorMsg && (
               <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-xs font-semibold">
@@ -348,31 +572,33 @@ export const CheckoutView: React.FC = () => {
             </div>
           </div>
 
-          {/* Payment Method */}
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-6">
-            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white mb-4">
-              Payment Method
-            </h2>
-            <div className="p-4 rounded-xl border-2 border-[#0F9D58] bg-emerald-50/50 dark:bg-emerald-950/30 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Banknote className="w-6 h-6 text-[#0F9D58]" />
-                <div>
-                  <div className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                    Cash on Delivery (COD)
+              {/* Payment Method */}
+              <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-6">
+                <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white mb-4">
+                  Payment Method
+                </h2>
+                <div className="p-4 rounded-xl border-2 border-[#0F9D58] bg-emerald-50/50 dark:bg-emerald-950/30 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <Banknote className="w-6 h-6 text-[#0F9D58]" />
+                    <div>
+                      <div className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                        Cash on Delivery (COD)
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-zinc-400">
+                        Pay in cash directly to the TCS / Leopards rider upon parcel delivery.
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-zinc-400">
-                    Pay in cash directly to the TCS / Leopards rider upon parcel delivery.
-                  </div>
+                  <ShieldCheck className="w-5 h-5 text-[#0F9D58]" />
                 </div>
               </div>
-              <ShieldCheck className="w-5 h-5 text-[#0F9D58]" />
-            </div>
-          </div>
+            </form>
+          )}
         </div>
 
         {/* Server-Verified Order Summary */}
         <div className="lg:col-span-5">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-6 space-y-5 sticky top-24">
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/80 dark:border-zinc-800 p-5 sm:p-6 space-y-5 lg:sticky lg:top-24">
             <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
               Order Summary
             </h2>
@@ -426,17 +652,34 @@ export const CheckoutView: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#0F9D58] hover:bg-[#0B7B44] disabled:bg-slate-300 text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <Lock className="w-4 h-4" />
-              <span>{submitting ? 'Confirming Order...' : 'Place Cash on Delivery Order'}</span>
-            </button>
+            {currentUser ? (
+              <button
+                type="submit"
+                form="checkout-order-form"
+                disabled={submitting}
+                className="w-full py-3.5 px-5 rounded-xl bg-[#0F9D58] hover:bg-[#0B7B44] disabled:bg-slate-300 text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Lock className="w-4 h-4" />
+                <span>{submitting ? 'Confirming Order...' : 'Place Cash on Delivery Order'}</span>
+              </button>
+            ) : (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={scrollToAuthGate}
+                  className="w-full py-3.5 px-5 rounded-xl bg-[#0A174E] hover:bg-[#0F246E] text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>Login / Sign Up to Place Order</span>
+                </button>
+                <p className="text-[11px] text-center text-slate-500 dark:text-zinc-400">
+                  Account required to confirm Cash on Delivery orders.
+                </p>
+              </div>
+            )}
           </div>
         </div>
-      </form>
+      </div>
     </div>
   );
 };
